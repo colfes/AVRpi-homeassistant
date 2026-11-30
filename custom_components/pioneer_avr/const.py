@@ -16,17 +16,23 @@ CONF_MAX_VOLUME_DB: Final = "max_volume_db"
 #: Default volume ceiling. Nothing louder is ever sent to the receiver.
 DEFAULT_MAX_VOLUME_DB: Final = -10.0
 
-#: Listening modes offered for selection (aiopioneer mode ids). A short list of
-#: modes that exist on practically every model of the VSX-921 generation;
-#: aiopioneer further hides those not valid for the current input signal
-#: (stereo vs. multichannel). Other modes are still *shown* when active.
-LISTENING_MODE_IDS: Final = (
-    6,  # AUTO SURROUND
-    151,  # Auto Level Control
-    5,  # AUTO SURR/STREAM DIRECT
-    7,  # DIRECT
-    8,  # PURE DIRECT
-    1,  # STEREO
-    10,  # STANDARD (2-channel sources only)
-    112,  # EXTENDED STEREO
-)
+CONF_HIDDEN_SOURCES: Final = "hidden_sources"
+"""Option: input ids (two-digit strings) left out of the input list."""
+
+#: Listening modes offered for selection: aiopioneer mode id -> the name shown
+#: in Home Assistant. A short list of modes that exist on practically every
+#: model of the VSX-921 generation; aiopioneer hides those not valid for the
+#: current input signal (stereo vs. multichannel). Other modes are still
+#: *shown* (with the receiver's own name) when selected on the receiver.
+#: These names appear in automations: change them only with a breaking-change
+#: note in the release.
+LISTENING_MODES: Final[dict[int, str]] = {
+    6: "Auto Surround",
+    151: "Auto Level Control",
+    5: "Auto Surround / Stream Direct",
+    7: "Direct",
+    8: "Pure Direct",
+    1: "Stereo",
+    10: "Standard",  # 2-channel sources only
+    112: "Extended Stereo",
+}

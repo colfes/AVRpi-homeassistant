@@ -32,14 +32,17 @@ dev/             test runner image, local Home Assistant test instance, UI scree
 - fans updates out to listeners;
 - enforces the volume ceiling.
 
-Entities subscribe to those updates (`should_poll = False`) and call the receiver's methods. Options (the ceiling) live in `entry.options`; changing them reloads the entry (`OptionsFlowWithReload`).
+Entities subscribe to those updates (`should_poll = False`) and call the receiver's methods. Options (the ceiling and the hidden inputs) live in `entry.options`. When they change, an update listener calls `PioneerReceiver.update_options`, which applies them to the running connection without reconnecting.
+
+Commands that need the main zone on (volume, mute, input, listening mode) raise `ReceiverOffError` in standby instead of being sent. `entity._command` turns request errors (standby, invalid value, above the ceiling) into translated `ServiceValidationError`s, and receiver failures into `HomeAssistantError`.
 
 ## The volume ceiling: invariants to keep
 
 1. Every volume write goes through `PioneerReceiver.set_volume_raw`, which rejects values above `ceiling_raw`.
 2. Volume up/down are computed as absolute targets (`volume.step_up/step_down`). Never call aiopioneer's `volume_up` (it sends the relative `VU`).
-3. aiopioneer gets `max_volume = ceiling`, so it rejects out-of-range values a second time.
+3. aiopioneer gets `max_volume = ceiling`, so it rejects out-of-range values a second time. `update_options` updates both the parameter and `properties.max_volume`.
 4. The slider maps 0..1 onto 0..ceiling (`volume.level_to_raw`).
+5. On step-only models (aiopioneer `volume_step_only`), raising targets stop `STEP_ONLY_MARGIN` below the ceiling, because aiopioneer's last `VU` may overshoot the target.
 
 Tests assert these with the simulator's command log (`tests/helpers.volumes_sent`). Keep them passing.
 
@@ -100,7 +103,8 @@ The version is pinned in `manifest.json` and `requirements_test.txt`. Keep both 
 
 Library behaviour worth knowing (seen in tests; not reported upstream):
 - `set_zone_callback` silently ignores zones that are not discovered yet. Register callbacks after `query_zones()`.
-- Shutting down during a refresh logs `exception executing command _full_refresh: KeyError(Zone.Z1)`. This is harmless.
+- Shutting down during a refresh logs `exception executing command _full_refresh: KeyError(Zone.Z1)`. `PioneerReceiver.shutdown` therefore waits (up to `SHUTDOWN_GRACE`) for the command queue first.
+- `select_listening_mode` matches the library's own mode *name* (e.g. `EXTENDED STEREO`), not the id. `receiver.select_sound_mode` translates from our friendly names.
 - `properties.reset()` on disconnect clears power/volume. Entities then show *unavailable* until the reconnect refresh completes (about 5 s).
 
 ## Releasing

@@ -29,7 +29,7 @@ from homeassistant.const import (
     STATE_UNAVAILABLE,
 )
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -62,7 +62,7 @@ async def test_state_and_device(hass: HomeAssistant) -> None:
     assert state.attributes[ATTR_MEDIA_VOLUME_MUTED] is False
     assert state.attributes[ATTR_INPUT_SOURCE] == "BD"
     assert "DVD" in state.attributes[ATTR_INPUT_SOURCE_LIST]
-    assert state.attributes[ATTR_SOUND_MODE] == "AUTO SURROUND"
+    assert state.attributes[ATTR_SOUND_MODE] == "Auto Surround"
     assert "THX CINEMA" not in state.attributes[ATTR_SOUND_MODE_LIST]
 
     entity = er.async_get(hass).async_get(ENTITY_ID)
@@ -73,6 +73,7 @@ async def test_state_and_device(hass: HomeAssistant) -> None:
     assert device.model == "VSX-921"
     assert device.sw_version == "1-21-500-03"
     assert (dr.CONNECTION_NETWORK_MAC, MAC) in device.connections
+    assert device.configuration_url is None
 
 
 @pytest.mark.usefixtures("setup_integration")
@@ -127,8 +128,8 @@ async def test_mute_source_and_sound_mode(hass: HomeAssistant, simulator: Pionee
     await wait_for(hass, lambda: _attr(hass, ATTR_MEDIA_VOLUME_MUTED) is True)
     await _call(hass, SERVICE_SELECT_SOURCE, **{ATTR_INPUT_SOURCE: "DVD"})
     await wait_for(hass, lambda: _attr(hass, ATTR_INPUT_SOURCE) == "DVD")
-    await _call(hass, SERVICE_SELECT_SOUND_MODE, **{ATTR_SOUND_MODE: "EXTENDED STEREO"})
-    await wait_for(hass, lambda: _attr(hass, ATTR_SOUND_MODE) == "EXTENDED STEREO")
+    await _call(hass, SERVICE_SELECT_SOUND_MODE, **{ATTR_SOUND_MODE: "Extended Stereo"})
+    await wait_for(hass, lambda: _attr(hass, ATTR_SOUND_MODE) == "Extended Stereo")
     assert simulator.state.input_id == "04"
     assert simulator.state.listening_mode == "0112"
 
@@ -155,3 +156,31 @@ async def test_unavailable_while_disconnected(
     await wait_for(hass, lambda: hass.states.get(ENTITY_ID).state == STATE_UNAVAILABLE)
     await simulator.start("127.0.0.1", simulator.port)
     await wait_for(hass, lambda: hass.states.get(ENTITY_ID).state == STATE_ON, timeout=30)
+
+
+@pytest.mark.usefixtures("setup_integration")
+async def test_commands_in_standby_give_clear_error(
+    hass: HomeAssistant, simulator: PioneerSimulator
+) -> None:
+    await _call(hass, SERVICE_TURN_OFF)
+    await wait_for(hass, lambda: hass.states.get(ENTITY_ID).state == STATE_OFF)
+    for service, data in (
+        (SERVICE_VOLUME_UP, {}),
+        (SERVICE_VOLUME_SET, {ATTR_MEDIA_VOLUME_LEVEL: 0.5}),
+        (SERVICE_VOLUME_MUTE, {ATTR_MEDIA_VOLUME_MUTED: True}),
+        (SERVICE_SELECT_SOURCE, {ATTR_INPUT_SOURCE: "DVD"}),
+    ):
+        with pytest.raises(ServiceValidationError) as err:
+            await _call(hass, service, **data)
+        assert err.value.translation_key == "receiver_off"
+    assert simulator.received[-1] == "PF"  # nothing was sent after standby
+
+
+async def test_hidden_inputs_option(
+    hass: HomeAssistant, simulator: PioneerSimulator, setup_integration: MockConfigEntry
+) -> None:
+    hass.config_entries.async_update_entry(
+        setup_integration, options={**setup_integration.options, "hidden_sources": ["04"]}
+    )
+    await wait_for(hass, lambda: "DVD" not in _attr(hass, ATTR_INPUT_SOURCE_LIST))
+    assert "BD" in _attr(hass, ATTR_INPUT_SOURCE_LIST)

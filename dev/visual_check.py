@@ -100,7 +100,7 @@ def select_source(page: Page) -> None:
     page.wait_for_timeout(1500)
     page.mouse.click(635, 580)  # sound mode button
     shot(page, "08_sound_mode_menu")
-    page.get_by_text("EXTENDED STEREO", exact=True).last.click()
+    page.get_by_text("Extended Stereo", exact=True).last.click()
     shot(page, "09_more_info_after_select")
 
 
@@ -123,6 +123,29 @@ def options(page: Page) -> None:
     shot(page, "14_options_ceiling")
 
 
+def options_apply(page: Page) -> None:
+    """Hide the DVD input and lower the ceiling to -20 dB via the options dialog."""
+    options(page)
+    ceiling = page.get_by_role("spinbutton", name=re.compile("Volume ceiling"))
+    ceiling.fill("-20")
+    page.mouse.click(384, 453)  # "DVD" checkbox (1280x900 layout)
+    page.get_by_role("button", name="Submit").click()
+    page.wait_for_timeout(2000)
+    more_info(page, "17_more_info_after_options")
+    page.mouse.click(528, 580)  # input button
+    shot(page, "18_source_menu_without_dvd")
+    page.keyboard.press("Escape")
+    more_info(page, "19_volume_db_ceiling_20", "number.pioneer_vsx_921_volume")
+
+
+def standby_error(page: Page) -> None:
+    """With the receiver in standby, try to change the dB volume: expect a clear error."""
+    more_info(page, "15_volume_db_standby", "number.pioneer_vsx_921_volume")
+    page.mouse.click(700, 152)  # somewhere on the slider
+    page.get_by_text("standby", exact=False).first.wait_for(timeout=15000)
+    shot(page, "16_standby_error")
+
+
 def after_panel(page: Page) -> None:
     """Screenshot after the receiver was changed outside Home Assistant."""
     device_page(page)
@@ -141,6 +164,8 @@ def main() -> None:
         "slider_max": slider_max,
         "after_panel": after_panel,
         "options": options,
+        "standby_error": standby_error,
+        "options_apply": options_apply,
     }
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()

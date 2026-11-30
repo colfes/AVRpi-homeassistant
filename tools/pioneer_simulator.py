@@ -82,6 +82,7 @@ class SimulatedState:
     input_id: str = "25"
     listening_mode: str = "0006"
     inputs: dict[str, str] = field(default_factory=lambda: dict(VSX921_INPUTS))
+    volume_step: int = 1  # raw units per VU/VD (2 = 1 dB on some models)
     zone2_power: bool = False
     zone2_volume: int = 40
     zone2_mute: bool = False
@@ -227,7 +228,8 @@ class PioneerSimulator:
             s.volume = value
             await self._broadcast(f"VOL{s.volume:03d}")
         elif command in ("VU", "VD"):
-            s.volume = max(0, min(185, s.volume + (1 if command == "VU" else -1)))
+            step = s.volume_step if command == "VU" else -s.volume_step
+            s.volume = max(0, min(185, s.volume + step))
             await self._broadcast(f"VOL{s.volume:03d}")
         elif command in ("MO", "MF", "MZ"):
             s.mute = {"MO": True, "MF": False, "MZ": not s.mute}[command]
@@ -250,7 +252,11 @@ class PioneerSimulator:
 
 async def _main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--host", default="0.0.0.0")
+    parser.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="address to listen on (default: localhost only; 0.0.0.0 inside containers)",
+    )
     parser.add_argument(
         "--port", type=int, action="append", help="port(s) to listen on (default 8102 and 23)"
     )

@@ -6,8 +6,11 @@ busy, and decoding. This module adds what the entities need on top of it:
 
 * the connect sequence (connect, discover zones and inputs, first refresh)
   and a light ``probe()`` for the config flow;
-* the main zone as plain typed properties instead of per-zone dicts;
+* the main zone as plain typed properties instead of per-zone dicts, with
+  friendly listening-mode names and user-hidden inputs left out;
 * any number of update listeners (aiopioneer allows one callback per zone);
+* commands refused up front while the receiver is in standby, with a clear
+  error, instead of being sent and rejected by the receiver;
 * the **volume ceiling**. Every volume write goes through
   ``set_volume_raw``, which refuses values above the ceiling. Volume up/down
   are computed here as absolute values (the receiver's own ``VU`` command
@@ -20,8 +23,10 @@ No Home Assistant imports, so this can be tested and used on its own.
 
 from __future__ import annotations
 
+import asyncio
 import logging
-from collections.abc import Callable
+import math
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from typing import Any
 
@@ -32,10 +37,11 @@ from aiopioneer.params import (
     PARAM_ENABLED_FUNCTIONS,
     PARAM_ENABLED_LISTENING_MODES,
     PARAM_MAX_VOLUME,
+    PARAM_VOLUME_STEP_ONLY,
 )
 
 from . import volume
-from .const import CANDIDATE_PORTS, LISTENING_MODE_IDS
+from .const import CANDIDATE_PORTS, LISTENING_MODES
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -44,6 +50,17 @@ _LOGGER = logging.getLogger(__name__)
 #: and avoids decoding errors some models raise for advanced DSP settings
 #: (e.g. aiopioneer issue #95 on the VSX-1021, a sibling of the VSX-921).
 ENABLED_FUNCTIONS = ["basic"]
+
+#: Models without absolute volume (aiopioneer's ``volume_step_only``, e.g.
+#: VSX-S510) reach a volume by repeated "volume up" commands, and the last one
+#: may overshoot the target by up to one step minus one raw unit. Raising
+#: targets stop this many raw units below the ceiling, so even a 1 dB step
+#: (2 raw units) cannot end above it.
+STEP_ONLY_MARGIN = 1
+
+#: How long ``shutdown()`` lets a running refresh finish before disconnecting
+#: (disconnecting mid-refresh makes aiopioneer log a harmless KeyError).
+SHUTDOWN_GRACE = 5.0
 
 Listener = Callable[[], None]
 
@@ -54,6 +71,14 @@ class CannotConnect(Exception):
 
 class ReceiverCommandError(Exception):
     """The receiver could not carry out a command."""
+
+
+class ReceiverOffError(ReceiverCommandError):
+    """The command needs the main zone switched on."""
+
+
+class InvalidVolumeError(ReceiverCommandError):
+    """A volume that is not a number (NaN, infinity) was requested."""
 
 
 class VolumeAboveCeilingError(ReceiverCommandError):
@@ -77,6 +102,8 @@ async def probe(host: str, port: int | None = None) -> ReceiverInfo:
     Tries ``port``, or else each of ``CANDIDATE_PORTS``. Raises
     ``CannotConnect`` if none answers like a Pioneer receiver.
     """
+    if not host:
+        raise CannotConnect("No host given")
     errors = []
     for candidate in [port] if port else CANDIDATE_PORTS:
         avr = PioneerAVR(host, candidate, params={PARAM_ENABLED_FUNCTIONS: ENABLED_FUNCTIONS})
@@ -102,18 +129,26 @@ async def probe(host: str, port: int | None = None) -> ReceiverInfo:
 class PioneerReceiver:
     """Main zone of one receiver, with a hard volume ceiling."""
 
-    def __init__(self, host: str, port: int, *, max_volume_db: float) -> None:
+    def __init__(
+        self,
+        host: str,
+        port: int,
+        *,
+        max_volume_db: float,
+        hidden_sources: Collection[str] = (),
+    ) -> None:
         """Prepare the connection; call ``connect()`` to open it."""
         self.host = host
         self.port = port
         self._ceiling = volume.db_to_raw(max_volume_db)
+        self._hidden_sources = {int(source_id) for source_id in hidden_sources}
         self._listeners: list[Listener] = []
         self._avr = PioneerAVR(
             host,
             port,
             params={
                 PARAM_ENABLED_FUNCTIONS: ENABLED_FUNCTIONS,
-                PARAM_ENABLED_LISTENING_MODES: list(LISTENING_MODE_IDS),
+                PARAM_ENABLED_LISTENING_MODES: list(LISTENING_MODES),
                 PARAM_MAX_VOLUME: self._ceiling,  # second guard, see module doc
             },
         )
@@ -145,8 +180,14 @@ class PioneerReceiver:
         avr.set_zone_callback(Zone.ALL, self._notify)  # e.g. listening mode
 
     async def shutdown(self) -> None:
-        """Disconnect for good."""
+        """Disconnect for good, after letting a running refresh finish."""
         self._avr.clear_zone_callbacks()
+        if self._avr.available:
+            try:
+                async with asyncio.timeout(SHUTDOWN_GRACE):
+                    await self._avr.properties.command_queue.wait()
+            except TimeoutError:
+                _LOGGER.debug("Disconnecting %s with commands still queued", self.host)
         await self._avr.shutdown()
 
     def add_listener(self, listener: Listener) -> Callable[[], None]:
@@ -157,6 +198,15 @@ class PioneerReceiver:
     def _notify(self) -> None:
         for listener in list(self._listeners):
             listener()
+
+    def update_options(self, *, max_volume_db: float, hidden_sources: Collection[str]) -> None:
+        """Apply new options without reconnecting."""
+        self._ceiling = volume.db_to_raw(max_volume_db)
+        self._avr.params.set_user_param(PARAM_MAX_VOLUME, self._ceiling)
+        # aiopioneer copies the parameter into this property at zone discovery.
+        self._avr.properties.max_volume[Zone.Z1] = self._ceiling
+        self._hidden_sources = {int(source_id) for source_id in hidden_sources}
+        self._notify()
 
     # -- state -------------------------------------------------------------
 
@@ -192,31 +242,47 @@ class PioneerReceiver:
         return volume.raw_to_db(self._ceiling)
 
     @property
+    def step_only(self) -> bool:
+        """True if this model only accepts relative volume steps."""
+        return bool(self._avr.params.get_param(PARAM_VOLUME_STEP_ONLY))
+
+    @property
     def muted(self) -> bool | None:
         """True if muted, None if unknown."""
         return self._avr.properties.mute.get(Zone.Z1)
 
     @property
+    def all_sources(self) -> dict[str, str]:
+        """Every input the receiver reported: two-digit id -> name."""
+        sources = self._avr.properties.get_source_dict(Zone.Z1)
+        return {f"{source_id:02d}": name for source_id, name in sources.items()}
+
+    @property
     def source(self) -> str | None:
-        """Name of the current input, None if unknown."""
+        """Name of the current input (even if hidden), None if unknown."""
         properties = self._avr.properties
         source_id = properties.source_id.get(Zone.Z1)
         return None if source_id is None else properties.get_source_name(source_id)
 
     @property
     def source_list(self) -> list[str]:
-        """Names of the inputs the receiver reported, in receiver order."""
-        return list(self._avr.properties.get_source_dict(Zone.Z1).values())
+        """Names of the inputs to offer, in receiver order, minus hidden ones."""
+        sources = self._avr.properties.get_source_dict(Zone.Z1)
+        return [
+            name for source_id, name in sources.items() if source_id not in self._hidden_sources
+        ]
 
     @property
     def sound_mode(self) -> str | None:
         """Name of the current listening mode, None if unknown."""
-        return self._avr.properties.listening_mode
+        properties = self._avr.properties
+        return LISTENING_MODES.get(properties.listening_mode_id, properties.listening_mode)
 
     @property
     def sound_mode_list(self) -> list[str]:
         """Listening modes selectable for the current input signal."""
-        return self._avr.get_listening_modes() or []
+        available = self._avr.properties.available_listening_modes
+        return [name for mode_id, name in LISTENING_MODES.items() if mode_id in available]
 
     @property
     def model(self) -> str | None:
@@ -238,6 +304,8 @@ class PioneerReceiver:
         properties = self._avr.properties
         return {
             "available": self.available,
+            "ceiling_raw": self._ceiling,
+            "hidden_sources": sorted(self._hidden_sources),
             "zones": sorted(properties.zones),
             "power": properties.power,
             "volume": properties.volume,
@@ -263,19 +331,28 @@ class PioneerReceiver:
 
     async def set_volume_raw(self, raw: int) -> None:
         """Set the volume in raw steps. The single gate for volume writes."""
-        if not volume.RAW_MIN <= raw <= self._ceiling:
+        self._require_on()
+        if raw < volume.RAW_MIN:
+            raise InvalidVolumeError(f"Raw volume {raw} is below the minimum {volume.RAW_MIN}")
+        if raw > self._ceiling:
             raise VolumeAboveCeilingError(
                 f"{volume.raw_to_db(raw):+.1f} dB is above the volume ceiling "
                 f"of {self.ceiling_db:+.1f} dB"
             )
+        if self.step_only and raw > (self.volume_raw or 0):
+            raw = min(raw, max(volume.RAW_MIN, self._ceiling - STEP_ONLY_MARGIN))
         await self._run(self._avr.set_volume_level(raw, Zone.Z1))
 
     async def set_volume_db(self, db: float) -> None:
         """Set the volume in dB (at most the ceiling)."""
+        if not math.isfinite(db):
+            raise InvalidVolumeError(f"{db} is not a volume")
         await self.set_volume_raw(volume.db_to_raw(db))
 
     async def set_volume_level(self, level: float) -> None:
         """Set the volume from a 0.0..1.0 slider level (1.0 = the ceiling)."""
+        if not math.isfinite(level):
+            raise InvalidVolumeError(f"{level} is not a volume level")
         await self.set_volume_raw(volume.level_to_raw(level, self._ceiling))
 
     async def volume_up(self) -> None:
@@ -290,22 +367,33 @@ class PioneerReceiver:
 
     async def set_mute(self, mute: bool) -> None:
         """Mute or unmute the main zone."""
+        self._require_on()
         method = self._avr.mute_on if mute else self._avr.mute_off
         await self._run(method(Zone.Z1))
 
     async def select_source(self, source: str) -> None:
-        """Select an input by name (one of ``source_list``)."""
-        if source not in self.source_list:
+        """Select an input by name; hidden inputs can still be selected."""
+        self._require_on()
+        if source not in self.all_sources.values():
             raise ReceiverCommandError(f"Unknown input {source!r}")
         await self._run(self._avr.select_source(source, Zone.Z1))
 
     async def select_sound_mode(self, sound_mode: str) -> None:
         """Select a listening mode by name (one of ``sound_mode_list``)."""
+        self._require_on()
         if sound_mode not in self.sound_mode_list:
             raise ReceiverCommandError(f"Listening mode {sound_mode!r} is not available now")
-        await self._run(self._avr.select_listening_mode(sound_mode))
+        mode_id = next(i for i, name in LISTENING_MODES.items() if name == sound_mode)
+        # aiopioneer selects by its own name for the mode (e.g. "EXTENDED STEREO").
+        library_name = self._avr.properties.available_listening_modes[mode_id]
+        await self._run(self._avr.select_listening_mode(library_name))
+
+    def _require_on(self) -> None:
+        if self.power is not True:
+            raise ReceiverOffError("The receiver is in standby")
 
     def _current_volume(self) -> int:
+        self._require_on()
         if (raw := self.volume_raw) is None:
             raise ReceiverCommandError("The current volume is not known")
         return raw

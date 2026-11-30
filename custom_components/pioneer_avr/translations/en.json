@@ -52,12 +52,14 @@
   "options": {
     "step": {
       "init": {
-        "title": "Volume ceiling",
+        "title": "Options",
         "data": {
-          "max_volume_db": "Volume ceiling"
+          "max_volume_db": "Volume ceiling",
+          "hidden_sources": "Inputs to hide"
         },
         "data_description": {
-          "max_volume_db": "Home Assistant never sets a volume above this value. 100 % on the volume slider equals this value. The receiver reconnects to apply a change."
+          "max_volume_db": "Home Assistant never sets a volume above this value. 100 % on the volume slider equals this value.",
+          "hidden_sources": "These inputs are left out of the input list (automations can still select them). Shown only while the receiver is connected."
         }
       }
     }
@@ -78,6 +80,12 @@
     },
     "volume_above_ceiling": {
       "message": "Refused: {error}. Raise the volume ceiling in the integration options if needed."
+    },
+    "receiver_off": {
+      "message": "The receiver is in standby. Switch it on first."
+    },
+    "invalid_volume": {
+      "message": "Invalid volume: {error}"
     }
   }
 }

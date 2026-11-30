@@ -11,14 +11,11 @@ from homeassistant.components.number import (
     DOMAIN as NUMBER_DOMAIN,
     SERVICE_SET_VALUE,
 )
-from homeassistant.const import (
-    ATTR_ENTITY_ID,
-    ATTR_UNIT_OF_MEASUREMENT,
-    STATE_UNAVAILABLE,
-)
+from homeassistant.const import ATTR_ENTITY_ID, ATTR_UNIT_OF_MEASUREMENT
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from pioneer_simulator import PioneerSimulator
 
@@ -65,8 +62,29 @@ async def test_above_ceiling_is_refused(hass: HomeAssistant, simulator: PioneerS
 
 
 @pytest.mark.usefixtures("setup_integration")
-async def test_unavailable_in_standby(hass: HomeAssistant, simulator: PioneerSimulator) -> None:
+async def test_available_in_standby_but_refuses_changes(
+    hass: HomeAssistant, simulator: PioneerSimulator
+) -> None:
     await front_panel(simulator, "PF")
-    await wait_for(hass, lambda: hass.states.get(ENTITY_ID).state == STATE_UNAVAILABLE)
-    await front_panel(simulator, "PO")
-    await wait_for(hass, lambda: hass.states.get(ENTITY_ID).state != STATE_UNAVAILABLE)
+    await wait_for(hass, lambda: hass.states.get("media_player.pioneer_vsx_921").state == "off")
+    assert float(hass.states.get(ENTITY_ID).state) == -30.0  # last known volume
+    with pytest.raises(ServiceValidationError) as err:
+        await _set(hass, -40.0)
+    assert err.value.translation_key == "receiver_off"
+
+
+@pytest.mark.usefixtures("setup_integration")
+async def test_nan_is_refused(hass: HomeAssistant, simulator: PioneerSimulator) -> None:
+    with pytest.raises(ServiceValidationError) as err:
+        await _set(hass, float("nan"))
+    assert err.value.translation_key == "invalid_volume"
+    assert volumes_sent(simulator) == []
+
+
+async def test_maximum_follows_ceiling_option(
+    hass: HomeAssistant, setup_integration: MockConfigEntry
+) -> None:
+    hass.config_entries.async_update_entry(
+        setup_integration, options={**setup_integration.options, "max_volume_db": -20.0}
+    )
+    await wait_for(hass, lambda: hass.states.get(ENTITY_ID).attributes[ATTR_MAX] == -20.0)

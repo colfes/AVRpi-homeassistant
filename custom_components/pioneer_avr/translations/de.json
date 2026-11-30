@@ -52,12 +52,14 @@
   "options": {
     "step": {
       "init": {
-        "title": "Maximale Lautstärke",
+        "title": "Optionen",
         "data": {
-          "max_volume_db": "Maximale Lautstärke"
+          "max_volume_db": "Maximale Lautstärke",
+          "hidden_sources": "Ausgeblendete Eingänge"
         },
         "data_description": {
-          "max_volume_db": "Home Assistant stellt nie eine höhere Lautstärke ein. 100 % am Lautstärkeregler entsprechen diesem Wert. Zum Übernehmen verbindet sich die Integration neu."
+          "max_volume_db": "Home Assistant stellt nie eine höhere Lautstärke ein. 100 % am Lautstärkeregler entsprechen diesem Wert.",
+          "hidden_sources": "Diese Eingänge erscheinen nicht in der Eingangsliste (Automationen können sie weiterhin wählen). Nur sichtbar, solange der Receiver verbunden ist."
         }
       }
     }
@@ -78,6 +80,12 @@
     },
     "volume_above_ceiling": {
       "message": "Abgelehnt: {error}. Bei Bedarf die maximale Lautstärke in den Optionen der Integration erhöhen."
+    },
+    "receiver_off": {
+      "message": "Der Receiver ist im Standby. Bitte zuerst einschalten."
+    },
+    "invalid_volume": {
+      "message": "Ungültige Lautstärke: {error}"
     }
   }
 }

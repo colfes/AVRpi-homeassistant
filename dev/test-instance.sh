@@ -18,20 +18,24 @@ up)
   echo -n "Waiting for Home Assistant"
   until curl -sf "$URL/api/onboarding" >/dev/null; do echo -n .; sleep 2; done; echo
   if [ ! -f .credentials ]; then
+    # Secrets reach curl through stdin (printf is a shell builtin), never as
+    # command-line arguments, which other users of the machine could see in `ps`.
     password=$(openssl rand -base64 24 | tr -d '/+=' | cut -c1-24)
-    code=$(curl -sf -X POST "$URL/api/onboarding/users" -H 'Content-Type: application/json' \
-      -d "{\"client_id\":\"$CLIENT_ID\",\"name\":\"Tester\",\"username\":\"tester\",\"password\":\"$password\",\"language\":\"en\"}" |
+    code=$(printf '{"client_id":"%s","name":"Tester","username":"tester","password":"%s","language":"en"}' \
+        "$CLIENT_ID" "$password" |
+      curl -sf -X POST "$URL/api/onboarding/users" -H 'Content-Type: application/json' --data @- |
       python3 -c 'import json,sys; print(json.load(sys.stdin)["auth_code"])')
-    token=$(curl -sf -X POST "$URL/auth/token" \
-      -d "grant_type=authorization_code&code=$code&client_id=$CLIENT_ID" |
+    token=$(printf 'grant_type=authorization_code&code=%s&client_id=%s' "$code" "$CLIENT_ID" |
+      curl -sf -X POST "$URL/auth/token" --data @- |
       python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')
-    for step in core_config analytics; do
-      curl -sf -X POST "$URL/api/onboarding/$step" -H "Authorization: Bearer $token" \
-        -H 'Content-Type: application/json' -d '{}' >/dev/null
-    done
-    curl -sf -X POST "$URL/api/onboarding/integration" -H "Authorization: Bearer $token" \
-      -H 'Content-Type: application/json' \
-      -d "{\"client_id\":\"$CLIENT_ID\",\"redirect_uri\":\"$URL/?auth_callback=1\"}" >/dev/null
+    post_authed() {  # $1 = API path, $2 = JSON body (no secrets in it)
+      printf 'header = "Authorization: Bearer %s"\n' "$token" |
+        curl -sf -K - -X POST "$URL$1" -H 'Content-Type: application/json' -d "$2" >/dev/null
+    }
+    post_authed /api/onboarding/core_config '{}'
+    post_authed /api/onboarding/analytics '{}'
+    post_authed /api/onboarding/integration \
+      "{\"client_id\":\"$CLIENT_ID\",\"redirect_uri\":\"$URL/?auth_callback=1\"}"
     (umask 077; printf 'HA_URL=%s\nHA_USER=tester\nHA_PASSWORD=%s\n' "$URL" "$password" > .credentials)
   fi
   echo "Home Assistant is up at $URL (login in dev/.credentials)."

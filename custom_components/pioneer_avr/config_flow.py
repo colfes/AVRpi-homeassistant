@@ -2,7 +2,8 @@
 
 The control port is detected automatically (23, then 8102) unless entered.
 The volume ceiling is asked for during setup and can be changed later in the
-options; it is stored in ``entry.options``.
+options, together with the inputs to hide; both are stored in
+``entry.options`` and applied by ``__init__._async_options_updated``.
 """
 
 from __future__ import annotations
@@ -14,9 +15,10 @@ from urllib.parse import urlparse
 import voluptuous as vol
 from homeassistant.config_entries import (
     ConfigEntry,
+    ConfigEntryState,
     ConfigFlow,
     ConfigFlowResult,
-    OptionsFlowWithReload,
+    OptionsFlow,
 )
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import callback
@@ -25,11 +27,15 @@ from homeassistant.helpers.selector import (
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
     TextSelector,
 )
 from homeassistant.helpers.service_info.ssdp import SsdpServiceInfo
 
-from .const import CONF_MAX_VOLUME_DB, DEFAULT_MAX_VOLUME_DB, DOMAIN
+from .const import CONF_HIDDEN_SOURCES, CONF_MAX_VOLUME_DB, DEFAULT_MAX_VOLUME_DB, DOMAIN
 from .receiver import CannotConnect, ReceiverInfo, probe
 from .volume import DB_MAX, DB_MIN, DB_STEP
 
@@ -180,14 +186,41 @@ class PioneerConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
 
-class PioneerOptionsFlow(OptionsFlowWithReload):
-    """Change the volume ceiling (the entry reloads to apply it)."""
+class PioneerOptionsFlow(OptionsFlow):
+    """Change the volume ceiling and the inputs to hide.
+
+    The input list comes from the connected receiver; while it is not
+    connected only the ceiling can be changed (hidden inputs are kept).
+    """
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Show the ceiling."""
+        """Show the ceiling and, if connected, the inputs."""
+        options = self.config_entry.options
+        hidden = list(options.get(CONF_HIDDEN_SOURCES, []))
         if user_input is not None:
             return self.async_create_entry(
-                data={CONF_MAX_VOLUME_DB: float(user_input[CONF_MAX_VOLUME_DB])}
+                data={
+                    CONF_MAX_VOLUME_DB: float(user_input[CONF_MAX_VOLUME_DB]),
+                    CONF_HIDDEN_SOURCES: user_input.get(CONF_HIDDEN_SOURCES, hidden),
+                }
             )
-        current = self.config_entry.options.get(CONF_MAX_VOLUME_DB, DEFAULT_MAX_VOLUME_DB)
-        return self.async_show_form(step_id="init", data_schema=_ceiling_schema(current))
+        schema = _ceiling_schema(options.get(CONF_MAX_VOLUME_DB, DEFAULT_MAX_VOLUME_DB))
+        if self.config_entry.state is ConfigEntryState.LOADED:
+            sources = self.config_entry.runtime_data.all_sources
+            schema = schema.extend(
+                {
+                    vol.Optional(
+                        CONF_HIDDEN_SOURCES, default=[i for i in hidden if i in sources]
+                    ): SelectSelector(
+                        SelectSelectorConfig(
+                            options=[
+                                SelectOptionDict(value=source_id, label=name)
+                                for source_id, name in sources.items()
+                            ],
+                            multiple=True,
+                            mode=SelectSelectorMode.LIST,
+                        )
+                    )
+                }
+            )
+        return self.async_show_form(step_id="init", data_schema=schema)

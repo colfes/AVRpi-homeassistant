@@ -8,10 +8,12 @@ Control Pioneer VSX / SC network receivers (the generation of about 2009–2016,
 
 - **Media player** for the main zone: on/off, volume slider, volume up/down, mute, input selection (with the names set on the receiver), listening mode.
 - **Volume (dB)** number entity, convenient for automations ("set to −35 dB").
-- **Volume ceiling** (default −10 dB, changeable in the options):
+- **Volume ceiling** (default −10 dB, changeable in the options at any time, applied immediately):
   - 100 % on the volume slider equals the ceiling.
   - Volume up stops at the ceiling; Home Assistant never sends anything louder (details below).
 - **Live updates**: changes made with the remote, the front panel or another app show up immediately (the receiver pushes them; no polling).
+- **Hide unused inputs** from the input list (options).
+- **Clear errors**: commands sent while the receiver is in standby are refused with "The receiver is in standby" instead of a cryptic receiver error.
 - **Automatic port detection** (23, then 8102), discovery via SSDP, and an option to change the address later (*Reconfigure*).
 - English and German translations, diagnostics download for bug reports.
 
@@ -51,6 +53,10 @@ Copy `custom_components/pioneer_avr` into your Home Assistant `config/custom_com
    - Choose the **volume ceiling**.
    - If the receiver was discovered automatically, just confirm it.
 
+**Options** (*⋮ → Configure* on the integration): the volume ceiling and the inputs to hide. Changes apply immediately, without reconnecting.
+
+![Options](docs/screenshots/options.png)
+
 > **Port 8102 accepts only one connection.** If a phone app (AVRpi, iControlAV) uses port 8102, Home Assistant must use port 23, or the other way round. Port 23 accepts several clients.
 
 ## The volume ceiling
@@ -61,6 +67,8 @@ Home Assistant will never ask the receiver for a volume above the ceiling. This 
 - **Volume up is an exact step.** It sets the current volume + 1 dB, capped at the ceiling. The receiver's own "volume up" command, which could overshoot, is never used.
 - **Higher values are refused.** Asking for more, for example `number.set_value` with −5 dB when the ceiling is −10 dB, fails with an error message.
 - **Two independent checks.** The ceiling is checked in this integration before anything is sent, and again by the aiopioneer library, which is configured with the same maximum.
+- **Models without absolute volume** (e.g. VSX-S510, VSX-528) can only step up and down, and a step can be larger than the gap to the target. On those, raising stops one 0.5 dB step below the ceiling, so the last step can never end above it.
+- **Changing the ceiling changes what a slider percentage means**. For automations, prefer the dB entity: −35 dB stays −35 dB.
 - **The receiver itself is not limited.** If someone turns it up with the remote or the knob, Home Assistant shows the real value (slider at 100 %, dB entity above its maximum). *Volume down* then brings it straight back to the ceiling.
 
 **Second layer on the receiver itself (recommended):** Pioneer receivers have their own limit, under *System Setup → Other Setup → Volume Setup → Volume Limit* (Off / −20 dB / −10 dB / 0 dB on the VSX-921). It also applies to the remote and the front panel. There is no known network command for it, so set it once on the receiver.
@@ -72,9 +80,11 @@ The volume scale: the receiver counts 0.5 dB steps from 0 (minimum, "---") to 18
 | Entity | Description |
 |---|---|
 | `media_player.pioneer_vsx_921` | Main zone: power, volume (0–100 % of the ceiling), mute, input, listening mode. |
-| `number.pioneer_vsx_921_volume` | Volume in dB (−80 dB … ceiling, 0.5 dB steps). Unavailable in standby. |
+| `number.pioneer_vsx_921_volume` | Volume in dB (−80 dB … ceiling, 0.5 dB steps). Shows the last known volume in standby; changing it then is refused. |
 
-The listening mode list is deliberately short: Auto Surround, Auto Level Control, Auto Surround/Stream Direct, Direct, Pure Direct, Stereo, Standard (stereo sources only) and Extended Stereo. Modes that don't fit the current signal are hidden. Other modes selected on the receiver are still shown.
+The listening mode list is deliberately short: *Auto Surround*, *Auto Level Control*, *Auto Surround / Stream Direct*, *Direct*, *Pure Direct*, *Stereo*, *Standard* (stereo sources only) and *Extended Stereo*. Use these exact names in automations. Modes that don't fit the current signal are hidden. Other modes selected on the receiver are still shown, with the receiver's own name (e.g. `ACTION`).
+
+Volume, mute, input and listening-mode commands need the receiver switched on; in standby they fail with a clear message, so an automation should call `media_player.turn_on` first.
 
 ### Automation examples
 

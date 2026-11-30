@@ -12,7 +12,7 @@ from homeassistant.helpers.service_info.ssdp import SsdpServiceInfo
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.pioneer_avr import receiver as receiver_module
-from custom_components.pioneer_avr.const import CONF_MAX_VOLUME_DB, DOMAIN
+from custom_components.pioneer_avr.const import CONF_HIDDEN_SOURCES, CONF_MAX_VOLUME_DB, DOMAIN
 from pioneer_simulator import PioneerSimulator
 
 from .conftest import HOST, MAC
@@ -192,17 +192,36 @@ async def test_reconfigure_errors(
     assert result["reason"] == "wrong_device"
 
 
-async def test_options_flow_changes_ceiling(
+async def test_options_flow_applies_without_reload(
     hass: HomeAssistant, setup_integration: MockConfigEntry
 ) -> None:
     entry = setup_integration
+    receiver = entry.runtime_data
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["type"] is FlowResultType.FORM
+    assert CONF_HIDDEN_SOURCES in result["data_schema"].schema
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_MAX_VOLUME_DB: -25.0}
+        result["flow_id"], {CONF_MAX_VOLUME_DB: -25.0, CONF_HIDDEN_SOURCES: ["01", "02"]}
     )
     await hass.async_block_till_done()
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert entry.options == {CONF_MAX_VOLUME_DB: -25.0}
+    assert entry.options == {CONF_MAX_VOLUME_DB: -25.0, CONF_HIDDEN_SOURCES: ["01", "02"]}
     assert entry.state is ConfigEntryState.LOADED
-    assert entry.runtime_data.ceiling_db == -25.0  # reloaded with the new ceiling
+    assert entry.runtime_data is receiver  # applied live, no reconnect
+    assert receiver.ceiling_db == -25.0
+    assert "CD" not in receiver.source_list
+
+
+async def test_options_flow_while_not_connected_keeps_hidden_inputs(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        config_entry, options={CONF_MAX_VOLUME_DB: -10.0, CONF_HIDDEN_SOURCES: ["04"]}
+    )
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    assert CONF_HIDDEN_SOURCES not in result["data_schema"].schema
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_MAX_VOLUME_DB: -12.0}
+    )
+    assert config_entry.options == {CONF_MAX_VOLUME_DB: -12.0, CONF_HIDDEN_SOURCES: ["04"]}

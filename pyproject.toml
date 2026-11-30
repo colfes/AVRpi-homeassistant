@@ -22,7 +22,6 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["D", "S104", "ASYNC109"]
-"tools/**" = ["S104"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["custom_components", "pioneer_simulator"]

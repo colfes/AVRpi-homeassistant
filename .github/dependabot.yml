@@ -1,0 +1,7 @@
+# Keeps the pinned GitHub Actions current (opens PRs with new SHAs).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

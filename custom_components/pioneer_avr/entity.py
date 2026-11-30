@@ -4,14 +4,26 @@ from __future__ import annotations
 
 from collections.abc import Awaitable
 
-from homeassistant.const import CONF_HOST
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC, DeviceInfo
 from homeassistant.helpers.entity import Entity
 
 from . import PioneerConfigEntry
 from .const import DOMAIN, MANUFACTURER
-from .receiver import PioneerReceiver, ReceiverCommandError, VolumeAboveCeilingError
+from .receiver import (
+    InvalidVolumeError,
+    PioneerReceiver,
+    ReceiverCommandError,
+    ReceiverOffError,
+    VolumeAboveCeilingError,
+)
+
+#: Errors caused by the request rather than the receiver -> translation key.
+_VALIDATION_ERRORS: dict[type[ReceiverCommandError], str] = {
+    VolumeAboveCeilingError: "volume_above_ceiling",
+    ReceiverOffError: "receiver_off",
+    InvalidVolumeError: "invalid_volume",
+}
 
 
 class PioneerEntity(Entity):
@@ -34,7 +46,6 @@ class PioneerEntity(Entity):
             model=receiver.model,
             name=entry.title,
             sw_version=receiver.firmware,
-            configuration_url=f"http://{entry.data[CONF_HOST]}",
         )
 
     async def async_added_to_hass(self) -> None:
@@ -51,13 +62,13 @@ class PioneerEntity(Entity):
         """Run a receiver command, reporting failures to the caller."""
         try:
             await command
-        except VolumeAboveCeilingError as err:
-            raise ServiceValidationError(
-                translation_domain=DOMAIN,
-                translation_key="volume_above_ceiling",
-                translation_placeholders={"error": str(err)},
-            ) from err
         except ReceiverCommandError as err:
+            if key := _VALIDATION_ERRORS.get(type(err)):
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN,
+                    translation_key=key,
+                    translation_placeholders={"error": str(err)},
+                ) from err
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="command_failed",

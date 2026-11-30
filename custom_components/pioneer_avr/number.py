@@ -25,8 +25,8 @@ async def async_setup_entry(
 class PioneerVolumeNumber(PioneerEntity, NumberEntity):
     """Main-zone volume in dB; its maximum is the configured ceiling.
 
-    Available only while the main zone is on (the receiver ignores volume
-    changes in standby).
+    Stays available in standby (showing the last volume); setting it then
+    fails with a clear "receiver is in standby" error.
     """
 
     _attr_translation_key = "volume_db"
@@ -38,12 +38,11 @@ class PioneerVolumeNumber(PioneerEntity, NumberEntity):
     def __init__(self, entry: PioneerConfigEntry) -> None:
         """Create the entity."""
         super().__init__(entry, key="volume_db")
-        self._attr_native_max_value = self.receiver.ceiling_db
 
     @property
-    def available(self) -> bool:
-        """Available while connected and switched on."""
-        return super().available and bool(self.receiver.power)
+    def native_max_value(self) -> float:
+        """The volume ceiling (follows option changes)."""
+        return self.receiver.ceiling_db
 
     @property
     def native_value(self) -> float | None:

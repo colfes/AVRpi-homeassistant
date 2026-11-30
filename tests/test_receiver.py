@@ -9,10 +9,13 @@ import pytest
 from homeassistant.core import HomeAssistant
 
 from custom_components.pioneer_avr import receiver as receiver_module
+from custom_components.pioneer_avr.const import LISTENING_MODES
 from custom_components.pioneer_avr.receiver import (
     CannotConnect,
+    InvalidVolumeError,
     PioneerReceiver,
     ReceiverCommandError,
+    ReceiverOffError,
     VolumeAboveCeilingError,
     probe,
 )
@@ -50,12 +53,17 @@ async def test_listening_modes_are_the_short_list(
     hass: HomeAssistant, receiver: PioneerReceiver
 ) -> None:
     await wait_for(hass, lambda: receiver.sound_mode is not None)
-    assert receiver.sound_mode == "AUTO SURROUND"
-    assert set(receiver.sound_mode_list) <= {
-        "AUTO SURROUND", "Auto Level Control", "AUTO SURR/STREAM DIRECT",
-        "DIRECT", "PURE DIRECT", "STEREO", "STANDARD", "EXTENDED STEREO",
-    }  # fmt: skip
-    assert "THX CINEMA" not in receiver.sound_mode_list
+    assert receiver.sound_mode == "Auto Surround"
+    assert receiver.sound_mode_list  # multichannel source: Standard is hidden
+    assert set(receiver.sound_mode_list) <= set(LISTENING_MODES.values())
+    assert "Standard" not in receiver.sound_mode_list
+
+
+async def test_unlisted_mode_shows_receiver_name(
+    hass: HomeAssistant, receiver: PioneerReceiver, simulator: PioneerSimulator
+) -> None:
+    await front_panel(simulator, "0101SR")  # ACTION, not in the short list
+    await wait_for(hass, lambda: receiver.sound_mode == "ACTION")
 
 
 async def test_volume_above_ceiling_is_refused_before_sending(
@@ -105,8 +113,8 @@ async def test_commands(
     await wait_for(hass, lambda: receiver.muted is True)
     await receiver.select_source("DVD")
     await wait_for(hass, lambda: receiver.source == "DVD")
-    await receiver.select_sound_mode("EXTENDED STEREO")
-    await wait_for(hass, lambda: receiver.sound_mode == "EXTENDED STEREO")
+    await receiver.select_sound_mode("Extended Stereo")
+    await wait_for(hass, lambda: receiver.sound_mode == "Extended Stereo")
     await receiver.set_volume_level(0.5)
     await wait_for(hass, lambda: receiver.volume_raw == 70)
     await receiver.turn_off()
@@ -172,3 +180,95 @@ async def test_probe_detects_port(simulator: PioneerSimulator, unused_tcp_port: 
 async def test_probe_fails_without_receiver(socket_enabled: None, unused_tcp_port: int) -> None:
     with pytest.raises(CannotConnect):
         await probe(HOST, unused_tcp_port)
+
+
+async def test_probe_rejects_empty_host() -> None:
+    with pytest.raises(CannotConnect):
+        await probe("")
+
+
+async def test_invalid_volumes_are_refused(
+    receiver: PioneerReceiver, simulator: PioneerSimulator
+) -> None:
+    for call in (
+        receiver.set_volume_db(float("nan")),
+        receiver.set_volume_db(float("-inf")),
+        receiver.set_volume_level(float("nan")),
+        receiver.set_volume_raw(-1),
+    ):
+        with pytest.raises(InvalidVolumeError):
+            await call
+    assert volumes_sent(simulator) == []
+
+
+async def test_commands_refused_in_standby(
+    hass: HomeAssistant, receiver: PioneerReceiver, simulator: PioneerSimulator
+) -> None:
+    await receiver.turn_off()
+    await wait_for(hass, lambda: receiver.power is False)
+    sent_before = len(simulator.received)
+    for call in (
+        receiver.set_volume_raw(100),
+        receiver.volume_up(),
+        receiver.volume_down(),
+        receiver.set_mute(True),
+        receiver.select_source("DVD"),
+        receiver.select_sound_mode("Stereo"),
+    ):
+        with pytest.raises(ReceiverOffError):
+            await call
+    assert simulator.received[sent_before:] == []
+
+
+async def test_options_apply_without_reconnect(
+    hass: HomeAssistant, receiver: PioneerReceiver, simulator: PioneerSimulator
+) -> None:
+    receiver.update_options(max_volume_db=-20.0, hidden_sources=["04", "25"])
+    assert receiver.ceiling_raw == 121
+    assert "DVD" not in receiver.source_list
+    assert "BD" not in receiver.source_list
+    assert receiver.source == "BD"  # the current input is still shown
+    assert receiver.all_sources["04"] == "DVD"
+    with pytest.raises(VolumeAboveCeilingError):
+        await receiver.set_volume_raw(122)
+    await receiver.select_source("DVD")  # hidden inputs stay selectable
+    await wait_for(hass, lambda: receiver.source == "DVD")
+    # aiopioneer's own guard follows the new ceiling too
+    receiver._ceiling = 185
+    with pytest.raises(ReceiverCommandError):
+        await receiver.set_volume_raw(130)
+    assert simulator.client_count == 1
+
+
+async def test_step_only_model_never_passes_ceiling(
+    hass: HomeAssistant, socket_enabled: None
+) -> None:
+    """VSX-S510-style receivers only step; a 1 dB step must not overshoot."""
+    sim = PioneerSimulator()
+    sim.state.power = True
+    sim.state.model = "VSX-S510"  # aiopioneer profile: volume_step_only
+    sim.state.volume_step = 2
+    sim.state.volume = CEILING_RAW - 5  # odd distance: 1 dB steps would end above
+    await sim.start(HOST)
+    rec = PioneerReceiver(HOST, sim.port, max_volume_db=CEILING_DB)
+    try:
+        await rec.connect()
+        assert rec.step_only
+        await rec.set_volume_raw(CEILING_RAW)
+        for _ in range(3):
+            await rec.volume_up()
+        await hass.async_block_till_done()
+        assert sim.state.volume <= CEILING_RAW
+        assert volumes_sent(sim) == []  # only VU/VD steps on such models
+        assert "VU" in sim.received
+    finally:
+        await rec.shutdown()
+        await sim.stop()
+
+
+async def test_shutdown_during_refresh_logs_no_error(
+    hass: HomeAssistant, receiver: PioneerReceiver, caplog: pytest.LogCaptureFixture
+) -> None:
+    await receiver._avr.refresh(wait=False)  # a refresh is running...
+    await receiver.shutdown()  # ...when Home Assistant stops or reloads
+    assert not [r for r in caplog.records if r.levelname == "ERROR"]
