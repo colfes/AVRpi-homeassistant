@@ -136,3 +136,7 @@ Planned next: zone 2, tone (bass/treble), speaker A/B, the full listening-mode l
 - Home Assistant's built-in [Pioneer integration](https://www.home-assistant.io/integrations/pioneer/) is configured in YAML only and opens a new connection for each command. Users report that this destabilises the receivers.
 
 Pioneer is a trademark of its owner. This project is not affiliated with Pioneer or Onkyo.
+
+## License
+
+MIT, see [LICENSE](LICENSE). Dependencies keep their own licenses (aiopioneer: Apache-2.0).
