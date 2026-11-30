@@ -12,10 +12,29 @@ from homeassistant.helpers.service_info.ssdp import SsdpServiceInfo
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.pioneer_avr import receiver as receiver_module
-from custom_components.pioneer_avr.const import CONF_HIDDEN_SOURCES, CONF_MAX_VOLUME_DB, DOMAIN
+from custom_components.pioneer_avr.const import (
+    CONF_HIDDEN_SOURCES,
+    CONF_MAX_VOLUME_DB,
+    CONF_MCACC_NAMES,
+    CONF_TUNER_PRESETS,
+    DOMAIN,
+)
 from pioneer_simulator import PioneerSimulator
 
 from .conftest import HOST, MAC
+
+
+async def _open_options(hass: HomeAssistant, entry: MockConfigEntry, step: str) -> dict:
+    """Open the options menu and pick ``step``."""
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["type"] is FlowResultType.MENU
+    assert result["menu_options"] == ["general", "mcacc", "tuner"]
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": step}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == step
+    return result
 
 
 def _ssdp(location: str | None) -> SsdpServiceInfo:
@@ -197,8 +216,7 @@ async def test_options_flow_applies_without_reload(
 ) -> None:
     entry = setup_integration
     receiver = entry.runtime_data
-    result = await hass.config_entries.options.async_init(entry.entry_id)
-    assert result["type"] is FlowResultType.FORM
+    result = await _open_options(hass, entry, "general")
     assert CONF_HIDDEN_SOURCES in result["data_schema"].schema
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {CONF_MAX_VOLUME_DB: -25.0, CONF_HIDDEN_SOURCES: ["01", "02"]}
@@ -219,9 +237,60 @@ async def test_options_flow_while_not_connected_keeps_hidden_inputs(
     hass.config_entries.async_update_entry(
         config_entry, options={CONF_MAX_VOLUME_DB: -10.0, CONF_HIDDEN_SOURCES: ["04"]}
     )
-    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    result = await _open_options(hass, config_entry, "general")
     assert CONF_HIDDEN_SOURCES not in result["data_schema"].schema
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {CONF_MAX_VOLUME_DB: -12.0}
     )
     assert config_entry.options == {CONF_MAX_VOLUME_DB: -12.0, CONF_HIDDEN_SOURCES: ["04"]}
+
+
+async def test_options_flow_mcacc_names(
+    hass: HomeAssistant, setup_integration: MockConfigEntry
+) -> None:
+    entry = setup_integration
+    result = await _open_options(hass, entry, "mcacc")
+    flow_id = result["flow_id"]
+    result = await hass.config_entries.options.async_configure(flow_id, {})
+    assert result["errors"] == {"base": "no_mcacc_names"}
+    result = await hass.config_entries.options.async_configure(
+        flow_id, {"memory_1": "Movie", "memory_2": "Movie"}
+    )
+    assert result["errors"] == {"base": "duplicate_names"}
+    result = await hass.config_entries.options.async_configure(
+        flow_id, {"memory_1": " Movie ", "memory_3": "Night", "memory_4": "  "}
+    )
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options[CONF_MCACC_NAMES] == {"1": "Movie", "3": "Night"}
+    assert entry.options[CONF_MAX_VOLUME_DB] == -10.0  # other options kept
+    state = hass.states.get("select.pioneer_vsx_921_mcacc_memory")
+    assert state.attributes["options"] == ["Movie", "Night"]  # applied live
+
+
+async def test_options_flow_tuner_presets(
+    hass: HomeAssistant, setup_integration: MockConfigEntry
+) -> None:
+    entry = setup_integration
+    result = await _open_options(hass, entry, "tuner")
+    flow_id = result["flow_id"]
+    result = await hass.config_entries.options.async_configure(
+        flow_id, {CONF_TUNER_PRESETS: "A1 = Radio 1\nnonsense"}
+    )
+    assert result["errors"] == {"base": "invalid_preset_line"}
+    assert result["description_placeholders"] == {"line": "nonsense"}
+    result = await hass.config_entries.options.async_configure(
+        flow_id, {CONF_TUNER_PRESETS: "A1 = Jazz\nA2 = Jazz"}
+    )
+    assert result["errors"] == {"base": "duplicate_names"}
+    result = await hass.config_entries.options.async_configure(
+        flow_id, {CONF_TUNER_PRESETS: "b3 = Jazz\nA1 = Radio 1"}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options[CONF_TUNER_PRESETS] == {"B3": "Jazz", "A1": "Radio 1"}
+
+    result = await _open_options(hass, entry, "tuner")  # shown in receiver order
+    schema_key = next(iter(result["data_schema"].schema))
+    assert schema_key.description == {"suggested_value": "A1 = Radio 1\nB3 = Jazz"}
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    assert entry.options[CONF_TUNER_PRESETS] == {}  # empty: offer all presets

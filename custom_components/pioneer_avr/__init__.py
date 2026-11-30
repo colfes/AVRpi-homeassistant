@@ -1,7 +1,8 @@
 """Pioneer AVR (AVRpi): control Pioneer VSX/SC network receivers.
 
 Setup flow: the config entry holds host and port, the options hold the volume
-ceiling and the hidden inputs. ``async_setup_entry`` connects a
+ceiling, the hidden inputs and the names of MCACC memories and tuner presets
+(see ``options.py``). ``async_setup_entry`` connects a
 ``PioneerReceiver`` (see ``receiver.py``) and stores it as
 ``entry.runtime_data``; entities subscribe to its updates. Changed options are
 applied to the running receiver without reconnecting.
@@ -17,7 +18,12 @@ from homeassistant.exceptions import ConfigEntryNotReady
 from .const import CONF_HIDDEN_SOURCES, CONF_MAX_VOLUME_DB, DEFAULT_MAX_VOLUME_DB, DOMAIN
 from .receiver import CannotConnect, PioneerReceiver
 
-PLATFORMS: list[Platform] = [Platform.MEDIA_PLAYER, Platform.NUMBER]
+PLATFORMS: list[Platform] = [
+    Platform.MEDIA_PLAYER,
+    Platform.NUMBER,
+    Platform.SELECT,
+    Platform.SWITCH,
+]
 
 type PioneerConfigEntry = ConfigEntry[PioneerReceiver]
 
@@ -59,7 +65,11 @@ async def async_unload_entry(hass: HomeAssistant, entry: PioneerConfigEntry) -> 
 
 
 async def _async_options_updated(hass: HomeAssistant, entry: PioneerConfigEntry) -> None:
-    """Apply a new ceiling or hidden-input list immediately (no reconnect)."""
+    """Apply changed options immediately (no reconnect).
+
+    Entities read the MCACC and preset names from ``entry.options`` directly;
+    ``update_options`` notifies them.
+    """
     entry.runtime_data.update_options(
         max_volume_db=entry.options.get(CONF_MAX_VOLUME_DB, DEFAULT_MAX_VOLUME_DB),
         hidden_sources=entry.options.get(CONF_HIDDEN_SOURCES, []),

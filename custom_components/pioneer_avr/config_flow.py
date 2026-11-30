@@ -2,8 +2,9 @@
 
 The control port is detected automatically (23, then 8102) unless entered.
 The volume ceiling is asked for during setup and can be changed later in the
-options, together with the inputs to hide; both are stored in
-``entry.options`` and applied by ``__init__._async_options_updated``.
+options, together with the inputs to hide and the names of MCACC memories and
+tuner presets. All are stored in ``entry.options`` and applied by
+``__init__._async_options_updated`` without reconnecting.
 """
 
 from __future__ import annotations
@@ -32,10 +33,20 @@ from homeassistant.helpers.selector import (
     SelectSelectorConfig,
     SelectSelectorMode,
     TextSelector,
+    TextSelectorConfig,
 )
 from homeassistant.helpers.service_info.ssdp import SsdpServiceInfo
 
-from .const import CONF_HIDDEN_SOURCES, CONF_MAX_VOLUME_DB, DEFAULT_MAX_VOLUME_DB, DOMAIN
+from .const import (
+    CONF_HIDDEN_SOURCES,
+    CONF_MAX_VOLUME_DB,
+    CONF_MCACC_NAMES,
+    CONF_TUNER_PRESETS,
+    DEFAULT_MAX_VOLUME_DB,
+    DOMAIN,
+)
+from .features import MCACC_MEMORY
+from .options import InvalidPresetLine, format_tuner_presets, mcacc_names, parse_tuner_presets
 from .receiver import CannotConnect, ReceiverInfo, probe
 from .volume import DB_MAX, DB_MIN, DB_STEP
 
@@ -93,7 +104,7 @@ class PioneerConfigFlow(ConfigFlow, domain=DOMAIN):
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> PioneerOptionsFlow:
-        """Options: the volume ceiling."""
+        """Options: ceiling, hidden inputs, MCACC and preset names."""
         return PioneerOptionsFlow()
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -187,19 +198,28 @@ class PioneerConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class PioneerOptionsFlow(OptionsFlow):
-    """Change the volume ceiling and the inputs to hide.
+    """Options, as a menu of three forms.
 
-    The input list comes from the connected receiver; while it is not
-    connected only the ceiling can be changed (hidden inputs are kept).
+    * general: the volume ceiling and the inputs to hide. The input list comes
+      from the connected receiver; while it is not connected only the ceiling
+      can be changed (hidden inputs are kept).
+    * mcacc: names of the MCACC memories (empty = not offered).
+    * tuner: names of the tuner presets, one ``A1 = Name`` per line.
     """
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Show the ceiling and, if connected, the inputs."""
+        """Choose what to change."""
+        return self.async_show_menu(step_id="init", menu_options=["general", "mcacc", "tuner"])
+
+    async def async_step_general(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change the ceiling and, if connected, the inputs to hide."""
         options = self.config_entry.options
         hidden = list(options.get(CONF_HIDDEN_SOURCES, []))
         if user_input is not None:
-            return self.async_create_entry(
-                data={
+            return self._save(
+                {
                     CONF_MAX_VOLUME_DB: float(user_input[CONF_MAX_VOLUME_DB]),
                     CONF_HIDDEN_SOURCES: user_input.get(CONF_HIDDEN_SOURCES, hidden),
                 }
@@ -223,4 +243,67 @@ class PioneerOptionsFlow(OptionsFlow):
                     )
                 }
             )
-        return self.async_show_form(step_id="init", data_schema=schema)
+        return self.async_show_form(step_id="general", data_schema=schema)
+
+    async def async_step_mcacc(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Names of the MCACC memories."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            names = {
+                str(memory): name
+                for memory in MCACC_MEMORY.values
+                if (name := str(user_input.get(f"memory_{memory}") or "").strip())
+            }
+            if not names:
+                errors["base"] = "no_mcacc_names"
+            elif len(set(names.values())) < len(names):
+                errors["base"] = "duplicate_names"
+            else:
+                return self._save({CONF_MCACC_NAMES: names})
+            current = {int(memory): name for memory, name in names.items()}
+        else:
+            current = mcacc_names(self.config_entry.options)
+        schema = vol.Schema(
+            {
+                vol.Optional(
+                    f"memory_{memory}", description={"suggested_value": current.get(memory)}
+                ): TextSelector()
+                for memory in MCACC_MEMORY.values
+            }
+        )
+        return self.async_show_form(step_id="mcacc", data_schema=schema, errors=errors)
+
+    async def async_step_tuner(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Names of the tuner presets."""
+        errors: dict[str, str] = {}
+        placeholders = {"line": ""}
+        text = format_tuner_presets(self.config_entry.options.get(CONF_TUNER_PRESETS, {}))
+        if user_input is not None:
+            text = user_input.get(CONF_TUNER_PRESETS, "")
+            try:
+                presets = parse_tuner_presets(text)
+            except InvalidPresetLine as err:
+                errors["base"] = "invalid_preset_line"
+                placeholders["line"] = err.line
+            else:
+                if len(set(presets.values())) < len(presets):
+                    errors["base"] = "duplicate_names"
+                else:
+                    return self._save({CONF_TUNER_PRESETS: presets})
+        schema = vol.Schema(
+            {
+                vol.Optional(
+                    CONF_TUNER_PRESETS, description={"suggested_value": text}
+                ): TextSelector(TextSelectorConfig(multiline=True))
+            }
+        )
+        return self.async_show_form(
+            step_id="tuner",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders=placeholders,
+        )
+
+    def _save(self, changes: dict[str, Any]) -> ConfigFlowResult:
+        """Store ``changes`` on top of the other options."""
+        return self.async_create_entry(data={**self.config_entry.options, **changes})

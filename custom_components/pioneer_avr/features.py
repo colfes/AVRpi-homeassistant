@@ -1,0 +1,117 @@
+"""Main-zone settings beyond the basics, described as data.
+
+Each ``Setting`` names the aiopioneer property that holds the value and the
+aiopioneer commands that query and set it. ``PioneerReceiver`` reads and
+writes settings only through this table, so adding one (for example dialog
+enhancement) is a new entry here plus an entity description.
+
+Values are aiopioneer's own (e.g. ``"A+B"`` for both speaker sets); the
+entities map them to translated options.
+
+No Home Assistant imports.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Any, Final
+
+
+@dataclass(frozen=True, slots=True)
+class Setting:
+    """One receiver setting and how aiopioneer handles it."""
+
+    key: str  #: our name; also the entity key
+    container: str  #: attribute of aiopioneer's ``properties`` holding the value
+    name: str  #: key inside that container
+    set_command: str
+    query_command: str | None  #: None if the protocol cannot read it back
+    values: tuple[Any, ...]  #: accepted values, in display order
+    per_zone: bool = False  #: container is keyed by zone first (tone)
+
+
+MCACC_MEMORY: Final = Setting(
+    "mcacc_memory",
+    "dsp",
+    "mcacc_memory_set",
+    "set_dsp_mcacc_memory_set",
+    "query_dsp_mcacc_memory_set",
+    (1, 2, 3, 4, 5, 6),
+)
+SPEAKERS: Final = Setting(
+    "speakers",
+    "amp",
+    "speaker_mode",
+    "set_amp_speaker_mode",
+    "query_amp_speaker_mode",
+    ("off", "A", "B", "A+B"),
+)
+DIMMER: Final = Setting(
+    "dimmer",
+    "amp",
+    "dimmer",
+    "set_amp_dimmer",
+    None,  # no dimmer query in the protocol: the value is the last one set
+    ("brightest", "bright", "dark", "off"),
+)
+SLEEP_TIMER: Final = Setting(
+    "sleep_timer",
+    "amp",
+    "sleep_time",  # minutes left; counts down
+    "set_amp_sleep_time",
+    "query_amp_sleep_time",
+    (0, 30, 60, 90),
+)
+DYNAMIC_RANGE: Final = Setting(
+    "dynamic_range",
+    "dsp",
+    "dynamic_range",
+    "set_dsp_dynamic_range",
+    "query_dsp_dynamic_range",
+    ("off", "auto", "mid", "max"),
+)
+TONE: Final = Setting(
+    "tone",
+    "tone",
+    "status",
+    "set_tone_mode",
+    "query_tone_status",
+    ("bypass", "on"),
+    per_zone=True,
+)
+
+SETTINGS: Final[dict[str, Setting]] = {
+    setting.key: setting
+    for setting in (MCACC_MEMORY, SPEAKERS, DIMMER, SLEEP_TIMER, DYNAMIC_RANGE, TONE)
+}
+
+#: Receiver replies meaning "this model does not have that command".
+UNSUPPORTED_RESPONSES: Final = frozenset({"E03", "E04"})
+
+#: Tuner input id (aiopioneer ``SOURCE_TUNER``).
+TUNER_SOURCE_ID: Final = 2
+
+#: Tuner presets as the receiver numbers them: classes A-G, 1-9 each.
+TUNER_PRESETS: Final[tuple[str, ...]] = tuple(
+    f"{tuner_class}{number}" for tuner_class in "ABCDEFG" for number in range(1, 10)
+)
+_TUNER_PRESET_RE: Final = re.compile(r"[A-G][1-9]")
+
+
+def is_tuner_preset(preset: str) -> bool:
+    """Tell whether ``preset`` is a preset code such as ``A1`` or ``G9``."""
+    return bool(_TUNER_PRESET_RE.fullmatch(preset))
+
+
+def sleep_timer_option(minutes_left: int | None) -> int | None:
+    """Return the timer setting (0, 30, 60 or 90) a running timer belongs to.
+
+    The receiver reports the minutes left, which count down; 45 minutes left
+    belong to the 60-minute setting.
+    """
+    if minutes_left is None:
+        return None
+    return next(
+        (value for value in SLEEP_TIMER.values if value >= minutes_left), SLEEP_TIMER.values[-1]
+    )

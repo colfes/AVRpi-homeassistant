@@ -11,6 +11,11 @@ busy, and decoding. This module adds what the entities need on top of it:
 * any number of update listeners (aiopioneer allows one callback per zone);
 * commands refused up front while the receiver is in standby, with a clear
   error, instead of being sent and rejected by the receiver;
+* further main-zone settings (MCACC memory, speakers, dimmer, sleep timer,
+  dynamic range, tone; see ``features.py``) and tuner presets. They are
+  read with a few targeted queries after connecting and after each power-on
+  rather than by enabling whole aiopioneer function groups; a setting the
+  receiver answers with "unknown command" is reported as unsupported;
 * the **volume ceiling**. Every volume write goes through
   ``set_volume_raw``, which refuses values above the ceiling. Volume up/down
   are computed here as absolute values (the receiver's own ``VU`` command
@@ -32,7 +37,7 @@ from typing import Any
 
 from aiopioneer import PioneerAVR
 from aiopioneer.const import Zone
-from aiopioneer.exceptions import AVRError
+from aiopioneer.exceptions import AVRCommandResponseError, AVRError
 from aiopioneer.params import (
     PARAM_ENABLED_FUNCTIONS,
     PARAM_ENABLED_LISTENING_MODES,
@@ -42,6 +47,12 @@ from aiopioneer.params import (
 
 from . import volume
 from .const import CANDIDATE_PORTS, LISTENING_MODES
+from .features import (
+    SETTINGS,
+    TUNER_SOURCE_ID,
+    UNSUPPORTED_RESPONSES,
+    is_tuner_preset,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -61,6 +72,10 @@ STEP_ONLY_MARGIN = 1
 #: How long ``shutdown()`` lets a running refresh finish before disconnecting
 #: (disconnecting mid-refresh makes aiopioneer log a harmless KeyError).
 SHUTDOWN_GRACE = 5.0
+
+#: Seconds to wait after power-on before reading the settings; receivers
+#: answer "not available now" (E02) for a moment while they start up.
+POWER_ON_SETTLE = 3.0
 
 Listener = Callable[[], None]
 
@@ -83,6 +98,10 @@ class InvalidVolumeError(ReceiverCommandError):
 
 class VolumeAboveCeilingError(ReceiverCommandError):
     """A volume above the configured ceiling was requested."""
+
+
+class NotSupportedError(ReceiverCommandError):
+    """The receiver model lacks the requested setting."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,6 +162,9 @@ class PioneerReceiver:
         self._ceiling = volume.db_to_raw(max_volume_db)
         self._hidden_sources = {int(source_id) for source_id in hidden_sources}
         self._listeners: list[Listener] = []
+        self._unsupported: set[str] = set()  # setting keys answered with E03/E04
+        self._was_on = False
+        self._settings_task: asyncio.Task[None] | None = None
         self._avr = PioneerAVR(
             host,
             port,
@@ -175,13 +197,18 @@ class PioneerReceiver:
         except CannotConnect:
             await avr.shutdown()
             raise
+        if self.power:
+            await self._query_settings()
+        self._was_on = self.power is True
         # Zone callbacks can only be registered once the zones are known.
-        avr.set_zone_callback(Zone.Z1, self._notify)
-        avr.set_zone_callback(Zone.ALL, self._notify)  # e.g. listening mode
+        avr.set_zone_callback(Zone.Z1, self._on_update)
+        avr.set_zone_callback(Zone.ALL, self._on_update)  # e.g. listening mode
 
     async def shutdown(self) -> None:
         """Disconnect for good, after letting a running refresh finish."""
         self._avr.clear_zone_callbacks()
+        if self._settings_task:
+            self._settings_task.cancel()
         if self._avr.available:
             try:
                 async with asyncio.timeout(SHUTDOWN_GRACE):
@@ -198,6 +225,42 @@ class PioneerReceiver:
     def _notify(self) -> None:
         for listener in list(self._listeners):
             listener()
+
+    def _on_update(self) -> None:
+        """Pass on an aiopioneer update; re-read the settings after a power-on."""
+        is_on = self.power is True
+        if is_on and not self._was_on and not self._settings_task:
+            self._settings_task = asyncio.get_running_loop().create_task(
+                self._query_settings_after_power_on(), name="pioneer_avr settings"
+            )
+        self._was_on = is_on
+        self._notify()
+
+    async def _query_settings_after_power_on(self) -> None:
+        try:
+            await asyncio.sleep(POWER_ON_SETTLE)
+            await self._query_settings()
+            self._notify()
+        finally:
+            self._settings_task = None
+
+    async def _query_settings(self) -> None:
+        """Read the settings that can be queried; note unsupported ones."""
+        for setting in SETTINGS.values():
+            if setting.query_command is None or not self._avr.available:
+                continue
+            try:
+                await self._avr.send_command(setting.query_command, retry_on_fail=True)
+            except AVRCommandResponseError as err:
+                if err.response in UNSUPPORTED_RESPONSES:
+                    _LOGGER.debug("%s does not support %s", self.host, setting.key)
+                    self._unsupported.add(setting.key)
+                else:
+                    _LOGGER.debug("Could not read %s: %s", setting.key, err)
+            except AVRError as err:
+                _LOGGER.debug("Could not read %s: %s", setting.key, err)
+            else:
+                self._unsupported.discard(setting.key)
 
     def update_options(self, *, max_volume_db: float, hidden_sources: Collection[str]) -> None:
         """Apply new options without reconnecting."""
@@ -299,6 +362,32 @@ class PioneerReceiver:
         """Firmware version, if the receiver reports it."""
         return self._avr.properties.amp.get("software_version")
 
+    def setting(self, key: str) -> Any:
+        """Return a setting from ``features.SETTINGS``; None if unknown."""
+        setting = SETTINGS[key]
+        values = getattr(self._avr.properties, setting.container)
+        if setting.per_zone:
+            values = values.get(Zone.Z1) or {}
+        return values.get(setting.name)
+
+    def supports(self, key: str) -> bool:
+        """Tell whether the setting exists (False after an "unknown command" answer)."""
+        return key not in self._unsupported
+
+    @property
+    def tuner_active(self) -> bool:
+        """True if the main zone is on and listening to the tuner."""
+        return bool(self.power) and self._avr.properties.source_id.get(Zone.Z1) == TUNER_SOURCE_ID
+
+    @property
+    def tuner_preset(self) -> str | None:
+        """Current tuner preset (e.g. ``A1``); None if not on the tuner or tuned freely."""
+        tuner = self._avr.properties.tuner
+        tuner_class, number = tuner.get("class"), tuner.get("preset")
+        if not self.tuner_active or not tuner_class or not number:
+            return None
+        return f"{tuner_class}{number}"
+
     def diagnostics(self) -> dict[str, Any]:
         """Snapshot of the library state for a diagnostics download."""
         properties = self._avr.properties
@@ -316,6 +405,10 @@ class PioneerReceiver:
             "listening_mode": [properties.listening_mode, properties.listening_mode_id],
             "available_listening_modes": properties.available_listening_modes,
             "amp": properties.amp,
+            "dsp": properties.dsp,
+            "tone": properties.tone,
+            "tuner": properties.tuner,
+            "unsupported_settings": sorted(self._unsupported),
             "params": self._avr.params.params_all,
         }
 
@@ -387,6 +480,32 @@ class PioneerReceiver:
         # aiopioneer selects by its own name for the mode (e.g. "EXTENDED STEREO").
         library_name = self._avr.properties.available_listening_modes[mode_id]
         await self._run(self._avr.select_listening_mode(library_name))
+
+    async def set_setting(self, key: str, value: Any) -> None:
+        """Change a setting from ``features.SETTINGS`` to one of its values."""
+        self._require_on()
+        setting = SETTINGS[key]
+        if value not in setting.values:
+            raise ReceiverCommandError(f"{value!r} is not a valid {key} value")
+        try:
+            await self._avr.send_command(setting.set_command, value)
+        except AVRCommandResponseError as err:
+            if err.response in UNSUPPORTED_RESPONSES:
+                self._unsupported.add(key)
+                self._notify()
+                raise NotSupportedError(f"This receiver does not support {key}") from err
+            raise ReceiverCommandError(str(err)) from err
+        except AVRError as err:
+            raise ReceiverCommandError(str(err)) from err
+
+    async def select_tuner_preset(self, preset: str) -> None:
+        """Tune to a preset (e.g. ``A1``), switching to the tuner input first."""
+        self._require_on()
+        if not is_tuner_preset(preset):
+            raise ReceiverCommandError(f"Unknown tuner preset {preset!r}")
+        if not self.tuner_active:
+            await self._run(self._avr.select_source(TUNER_SOURCE_ID, Zone.Z1))
+        await self._run(self._avr.select_tuner_preset(preset[0], int(preset[1])))
 
     def _require_on(self) -> None:
         if self.power is not True:

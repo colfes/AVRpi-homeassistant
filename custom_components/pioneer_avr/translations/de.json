@@ -53,21 +53,108 @@
     "step": {
       "init": {
         "title": "Optionen",
+        "menu_options": {
+          "general": "Maximale Lautstärke und Eingänge",
+          "mcacc": "Namen der MCACC-Speicher",
+          "tuner": "Namen der Radio-Speicherplätze"
+        }
+      },
+      "general": {
+        "title": "Maximale Lautstärke und Eingänge",
         "data": {
           "max_volume_db": "Maximale Lautstärke",
           "hidden_sources": "Ausgeblendete Eingänge"
         },
         "data_description": {
           "max_volume_db": "Home Assistant stellt nie eine höhere Lautstärke ein. 100 % am Lautstärkeregler entsprechen diesem Wert.",
-          "hidden_sources": "Diese Eingänge erscheinen nicht in der Eingangsliste (Automationen können sie weiterhin wählen). Nur sichtbar, solange der Receiver verbunden ist."
+          "hidden_sources": "Diese Eingänge erscheinen nicht in den Eingangslisten (Automationen können sie weiterhin wählen). Nur sichtbar, solange der Receiver verbunden ist."
+        }
+      },
+      "mcacc": {
+        "title": "Namen der MCACC-Speicher",
+        "description": "Der Receiver speichert bis zu sechs MCACC-Einstellungen (Lautsprecher-Einmessung und Equalizer). Gib ihnen Namen wie „Film“ oder „Nacht“. Speicher ohne Namen werden nicht angeboten. Automationen wählen die Speicher über diese Namen.",
+        "data": {
+          "memory_1": "Speicher M1",
+          "memory_2": "Speicher M2",
+          "memory_3": "Speicher M3",
+          "memory_4": "Speicher M4",
+          "memory_5": "Speicher M5",
+          "memory_6": "Speicher M6"
+        }
+      },
+      "tuner": {
+        "title": "Namen der Radio-Speicherplätze",
+        "description": "Ein Speicherplatz pro Zeile, wie im Receiver gespeichert: Klasse A bis G und Nummer 1 bis 9, z. B. `A1 = Radio 1`. Nur diese Speicherplätze werden angeboten; leer lassen, um alle 63 mit ihrer Nummer anzubieten. Automationen wählen die Speicherplätze über diese Namen.",
+        "data": {
+          "tuner_presets": "Speicherplätze"
         }
       }
+    },
+    "error": {
+      "no_mcacc_names": "Bitte mindestens einen Speicher benennen.",
+      "duplicate_names": "Jeder Name darf nur einmal vorkommen.",
+      "invalid_preset_line": "Diese Zeile hat nicht die Form `A1 = Name`: {line}"
     }
   },
   "entity": {
     "number": {
       "volume_db": {
         "name": "Lautstärke"
+      }
+    },
+    "select": {
+      "input": {
+        "name": "Eingang"
+      },
+      "listening_mode": {
+        "name": "Hörmodus"
+      },
+      "mcacc_memory": {
+        "name": "MCACC-Speicher"
+      },
+      "dynamic_range": {
+        "name": "Dynamikkompression",
+        "state": {
+          "off": "Aus",
+          "auto": "Automatisch",
+          "mid": "Mittel",
+          "max": "Maximal"
+        }
+      },
+      "speakers": {
+        "name": "Lautsprecher",
+        "state": {
+          "off": "Aus",
+          "a": "A",
+          "b": "B",
+          "a_b": "A+B"
+        }
+      },
+      "sleep_timer": {
+        "name": "Sleep-Timer",
+        "state": {
+          "off": "Aus",
+          "30_min": "30 Minuten",
+          "60_min": "60 Minuten",
+          "90_min": "90 Minuten"
+        }
+      },
+      "dimmer": {
+        "name": "Display-Helligkeit",
+        "state": {
+          "brightest": "Am hellsten",
+          "bright": "Hell",
+          "dark": "Dunkel",
+          "off": "Aus"
+        }
+      },
+      "tuner_preset": {
+        "name": "Radio-Speicherplatz"
+      }
+    },
+    "switch": {
+      "tone": {
+        "name": "Klangregelung"
       }
     }
   },
@@ -86,6 +173,9 @@
     },
     "invalid_volume": {
       "message": "Ungültige Lautstärke: {error}"
+    },
+    "not_supported": {
+      "message": "Dieser Receiver unterstützt diese Einstellung nicht."
     }
   }
 }

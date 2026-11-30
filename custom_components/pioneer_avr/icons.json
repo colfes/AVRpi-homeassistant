@@ -4,6 +4,52 @@
       "volume_db": {
         "default": "mdi:volume-high"
       }
+    },
+    "select": {
+      "input": {
+        "default": "mdi:import"
+      },
+      "listening_mode": {
+        "default": "mdi:surround-sound"
+      },
+      "mcacc_memory": {
+        "default": "mdi:tune-vertical"
+      },
+      "dynamic_range": {
+        "default": "mdi:arrow-collapse-vertical",
+        "state": {
+          "off": "mdi:arrow-expand-vertical"
+        }
+      },
+      "speakers": {
+        "default": "mdi:speaker-multiple",
+        "state": {
+          "off": "mdi:speaker-off"
+        }
+      },
+      "sleep_timer": {
+        "default": "mdi:timer-outline",
+        "state": {
+          "off": "mdi:timer-off-outline"
+        }
+      },
+      "dimmer": {
+        "default": "mdi:brightness-6",
+        "state": {
+          "off": "mdi:lightbulb-off-outline"
+        }
+      },
+      "tuner_preset": {
+        "default": "mdi:radio"
+      }
+    },
+    "switch": {
+      "tone": {
+        "default": "mdi:tune-variant",
+        "state": {
+          "off": "mdi:tune-variant"
+        }
+      }
     }
   }
 }

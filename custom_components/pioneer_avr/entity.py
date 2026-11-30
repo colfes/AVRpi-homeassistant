@@ -12,6 +12,7 @@ from . import PioneerConfigEntry
 from .const import DOMAIN, MANUFACTURER
 from .receiver import (
     InvalidVolumeError,
+    NotSupportedError,
     PioneerReceiver,
     ReceiverCommandError,
     ReceiverOffError,
@@ -23,6 +24,7 @@ _VALIDATION_ERRORS: dict[type[ReceiverCommandError], str] = {
     VolumeAboveCeilingError: "volume_above_ceiling",
     ReceiverOffError: "receiver_off",
     InvalidVolumeError: "invalid_volume",
+    NotSupportedError: "not_supported",
 }
 
 

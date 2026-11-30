@@ -13,6 +13,11 @@ fake receiver of the AVRpi project (https://github.com/domblb/avrpi,
 * Unknown commands are answered ``E04``; unknown input ids ``E06``.
 * Optionally answers ``E02`` for a moment after power-on (``busy_after_power_on``),
   as real receivers do while they start up.
+* Main-zone settings: MCACC memory (``MC``), speakers (``SPK``), dimmer
+  (``SAA``, set only), sleep timer (``SAB``), tone (``TO``), dynamic range
+  (``ATL``) and tuner presets (``PR``/``FR``, only while the input is TUNER).
+  Codes listed in ``SimulatedState.unsupported`` answer ``E04``, like models
+  without that feature.
 
 Run standalone::
 
@@ -87,6 +92,20 @@ class SimulatedState:
     zone2_volume: int = 40
     zone2_mute: bool = False
     zone2_input: str = "04"
+    mcacc_memory: int = 1
+    speaker_mode: int = 1  # 0 off, 1 A, 2 B, 3 A+B
+    dimmer: int = 0  # 0 brightest .. 3 off; the protocol has no query
+    sleep_minutes: int = 0
+    tone_on: bool = False  # False = tone bypass
+    dynamic_range: int = 0  # 0 off, 1 auto, 2 mid, 3 max
+    tuner_preset: str = "A01"
+    unsupported: set[str] = field(default_factory=set)  # e.g. {"ATL"} -> E04
+
+    @property
+    def tuner_frequency(self) -> str:
+        """``FR`` answer for the current preset: FM, a fixed frequency per preset."""
+        index = (ord(self.tuner_preset[0]) - ord("A")) * 9 + int(self.tuner_preset[1:]) - 1
+        return f"F{8750 + index * 50:05d}"  # 87.50 MHz + 0.5 MHz per preset
 
 
 class PioneerSimulator:
@@ -185,7 +204,16 @@ class PioneerSimulator:
             "?Z2M": f"Z2MUT{flag(s.zone2_mute)}",
             "?ZS": f"Z2F{s.zone2_input}",
             "?AST": "AST0502" + "1111100010000000" + "00000" + "111110001000000000",
+            "?MC": f"MC{s.mcacc_memory}",
+            "?SPK": f"SPK{s.speaker_mode}",
+            "?SAB": f"SAB{s.sleep_minutes:03d}",
+            "?TO": f"TO{int(s.tone_on)}",
+            "?ATL": f"ATL{s.dynamic_range}",
         }
+        if s.input_id == "02":  # tuner queries only answer while on the tuner
+            answers |= {"?PR": f"PR{s.tuner_preset}", "?FR": f"FR{s.tuner_frequency}"}
+        if command[1:] in s.unsupported:
+            return None
         return answers.get(command)
 
     async def _handle(self, command: str, writer: asyncio.StreamWriter) -> None:
@@ -246,6 +274,32 @@ class PioneerSimulator:
                 return
             s.listening_mode = match[1]
             await self._broadcast(f"SR{s.listening_mode}")
+        elif re.sub(r"^(?:[A-G]\d{2}|\d+)", "", command) in s.unsupported:
+            await self._reply(writer, "E04")
+        elif match := re.fullmatch(r"([1-6])MC", command):
+            s.mcacc_memory = int(match[1])
+            await self._broadcast(f"MC{s.mcacc_memory}")
+        elif match := re.fullmatch(r"([0-3])SPK", command):
+            s.speaker_mode = int(match[1])
+            await self._broadcast(f"SPK{s.speaker_mode}")
+        elif match := re.fullmatch(r"([0-3])SAA", command):
+            s.dimmer = int(match[1])
+            await self._broadcast(f"SAA{s.dimmer}")
+        elif match := re.fullmatch(r"(000|030|060|090)SAB", command):
+            s.sleep_minutes = int(match[1])
+            await self._broadcast(f"SAB{s.sleep_minutes:03d}")
+        elif match := re.fullmatch(r"([01])TO", command):
+            s.tone_on = match[1] == "1"
+            await self._broadcast(f"TO{int(s.tone_on)}")
+        elif match := re.fullmatch(r"([0-3])ATL", command):
+            s.dynamic_range = int(match[1])
+            await self._broadcast(f"ATL{s.dynamic_range}")
+        elif match := re.fullmatch(r"([A-G]0[1-9])PR", command):
+            if s.input_id != "02":
+                await self._reply(writer, "E02")
+                return
+            s.tuner_preset = match[1]
+            await self._broadcast(f"PR{s.tuner_preset}", f"FR{s.tuner_frequency}")
         else:
             await self._reply(writer, "E04")
 

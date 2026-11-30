@@ -9,10 +9,14 @@ custom_components/pioneer_avr/   the integration (this folder is what gets insta
   __init__.py      setup/unload: connects a PioneerReceiver, stores it in entry.runtime_data
   receiver.py      adapter around aiopioneer; the ONLY place volume is written (ceiling!)
   volume.py        pure volume arithmetic: raw <-> dB, slider <-> raw, step up/down
-  config_flow.py   manual setup (port auto-detect), SSDP discovery, reconfigure, options
+  config_flow.py   manual setup (port auto-detect), SSDP discovery, reconfigure, options menu
   entity.py        base entity: device info, push updates, error translation
   media_player.py  main-zone media player
   number.py        volume in dB
+  select.py        input, listening mode, MCACC, settings, radio preset (declarative descriptions)
+  switch.py        tone control
+  features.py      table of further settings: aiopioneer property + query/set commands
+  options.py       MCACC and radio-preset names stored in the options
   diagnostics.py   redacted state dump for bug reports
   const.py         domain, defaults, curated listening modes
   strings.json     source texts; translations/en.json is a copy, de.json the German one
@@ -30,11 +34,16 @@ dev/             test runner image, local Home Assistant test instance, UI scree
 - runs the connect sequence (connect → discover zones → read input names → refresh);
 - exposes the main zone as typed properties;
 - fans updates out to listeners;
+- reads and writes the settings in `features.SETTINGS` and the tuner preset;
 - enforces the volume ceiling.
 
 Entities subscribe to those updates (`should_poll = False`) and call the receiver's methods. Options (the ceiling and the hidden inputs) live in `entry.options`. When they change, an update listener calls `PioneerReceiver.update_options`, which applies them to the running connection without reconnecting.
 
-Commands that need the main zone on (volume, mute, input, listening mode) raise `ReceiverOffError` in standby instead of being sent. `entity._command` turns request errors (standby, invalid value, above the ceiling) into translated `ServiceValidationError`s, and receiver failures into `HomeAssistantError`.
+Settings are not queried by enabling aiopioneer function groups (`dsp` alone adds ~35 queries per refresh). `PioneerReceiver._query_settings` sends only the queries listed in `features.SETTINGS`: after connecting, and `POWER_ON_SETTLE` seconds after each power-on. A query or command answered `E03`/`E04` marks the setting unsupported, and its entity shows *unavailable*. Values pushed by the receiver (remote control) are decoded by aiopioneer regardless.
+
+MCACC and radio-preset names live in `entry.options` (`options.py`); the select entities map between names and the receiver's numbers, so `receiver.py` stays name-free.
+
+Commands other than power raise `ReceiverOffError` in standby instead of being sent. `entity._command` turns request errors (standby, invalid value, above the ceiling) into translated `ServiceValidationError`s, and receiver failures into `HomeAssistantError`.
 
 ## The volume ceiling: invariants to keep
 
@@ -74,11 +83,12 @@ dev/test-instance.sh down         # stop and delete everything
 
 The login is generated randomly and written to `dev/.credentials` (mode 600, git-ignored). Add the integration with host `receiver`.
 
-`dev/visual_check.py` drives the UI with Playwright and saves screenshots to `dev/screenshots/` (steps: `setup views power_on select_source slider_max after_panel options`):
+`dev/visual_check.py` drives the UI with Playwright and saves screenshots to `dev/screenshots/`. Steps are listed in its `main()`, e.g. `setup views power_on entities options_names dashboard`. The `dashboard` step creates the README's example scripts and dashboard and switches the instance to German; entity names turn German after a restart (`docker compose restart homeassistant` in `dev/`).
 
 ```bash
 docker run --rm --network host -v "$PWD:/work" -w /work \
-  mcr.microsoft.com/playwright/python:v1.65.2-noble python dev/visual_check.py setup views
+  mcr.microsoft.com/playwright/python:v1.65.2-noble \
+  sh -c "pip install -q --break-system-packages playwright==1.65.2 && python dev/visual_check.py setup views"
 ```
 
 ## Simulator
@@ -88,12 +98,12 @@ docker run --rm --network host -v "$PWD:/work" -w /work \
 - pushes every change to all clients;
 - can answer `E02` right after power-on, like real receivers do.
 
-Extend it when adding features. For example, tone (`?TO`, `?BA`, `?TR`) for the tone entities.
+It also knows the settings in `features.py` and tuner presets. `SimulatedState.unsupported` makes codes answer `E04`, like a model without that feature. Extend it when adding features.
 
 ## Adding a feature (e.g. zone 2, tone)
 
-1. Check what aiopioneer offers (`PioneerAVR` methods, `properties.*`). Enable the function group in `receiver.ENABLED_FUNCTIONS` only if needed; each one adds start-up queries.
-2. Add typed properties and commands to `PioneerReceiver`, and the entities. Add translations (`strings.json`, then copy it to `translations/en.json`, and update `de.json`).
+1. Check what aiopioneer offers (`PioneerAVR` methods, `properties.*`, command names in `PROPERTY_REGISTRY`). A single setting with a query and a set command is one entry in `features.SETTINGS` plus an entity description. Enable a function group in `receiver.ENABLED_FUNCTIONS` only if really needed; each one adds start-up queries.
+2. Otherwise add typed properties and commands to `PioneerReceiver`, and the entities. Add translations (`strings.json`, then copy it to `translations/en.json`, and update `de.json`).
 3. Teach the simulator the commands, then write tests first against it.
 4. Zone volumes use a different scale (0..81, 1 dB steps). Give them their own ceiling handling.
 

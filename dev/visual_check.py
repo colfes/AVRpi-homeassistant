@@ -7,7 +7,7 @@ dev/test-instance.sh up first):
       mcr.microsoft.com/playwright/python:v1.65.2-noble python dev/visual_check.py <step>
 
 Steps: setup (add the integration via its config flow), views (screenshots of
-device page, dashboard and more-info dialogs). Screenshots go to
+device page, dashboard and more-info dialogs), and more; see ``main()``. Screenshots go to
 dev/screenshots/. Reads the login from dev/.credentials.
 """
 
@@ -37,9 +37,9 @@ def shot(page: Page, name: str) -> None:
 def login(page: Page) -> None:
     """Log in with the generated test credentials."""
     page.goto(URL)
-    page.get_by_role("textbox", name="Username").fill(CREDS["HA_USER"])
-    page.get_by_role("textbox", name="Password").fill(CREDS["HA_PASSWORD"])
-    page.get_by_role("button", name="Log in").click()
+    page.get_by_role("textbox", name=re.compile("Username|Benutzername")).fill(CREDS["HA_USER"])
+    page.get_by_role("textbox", name=re.compile("Password|Passwort")).fill(CREDS["HA_PASSWORD"])
+    page.get_by_role("button", name=re.compile("Log in|Anmelden")).click()
     page.wait_for_url(lambda url: "/auth/" not in url, timeout=30000)
     page.wait_for_timeout(3000)
 
@@ -153,6 +153,204 @@ def after_panel(page: Page) -> None:
     more_info(page, "11_volume_db_after_panel", "number.pioneer_vsx_921_volume")
 
 
+def entities(page: Page) -> None:
+    """Screenshot the whole device page with the select and switch entities."""
+    page.set_viewport_size({"width": 1280, "height": 1600})
+    device_page(page)
+    shot(page, "20_device_page_entities")
+    page.set_viewport_size({"width": 1280, "height": 900})
+
+
+def options_names(page: Page) -> None:
+    """Name two MCACC memories and two radio presets via the options menu."""
+    options(page)
+    shot(page, "21_options_menu")
+    page.get_by_text("Names of the MCACC memories").click()
+    page.get_by_role("textbox", name="Memory M1").wait_for(timeout=15000)
+    page.get_by_role("textbox", name="Memory M1").fill("Movie")
+    page.get_by_role("textbox", name="Memory M2").fill("Night")
+    for memory in range(3, 7):
+        page.get_by_role("textbox", name=f"Memory M{memory}").fill("")
+    shot(page, "22_options_mcacc")
+    page.get_by_role("button", name="Submit").click()
+    page.wait_for_timeout(2000)
+    options(page)
+    page.get_by_text("Names of the radio presets").click()
+    presets = page.get_by_role("textbox", name="Presets")
+    presets.wait_for(timeout=15000)
+    presets.fill("A1 = Radio 1\nA2 = Jazz Radio")
+    shot(page, "23_options_tuner")
+    page.get_by_role("button", name="Submit").click()
+    page.wait_for_timeout(2000)
+    more_info(page, "24_mcacc_select", "select.pioneer_vsx_921_mcacc_memory")
+
+
+DASHBOARD = {
+    "title": "Receiver",
+    "views": [
+        {
+            "title": "Wohnzimmer",
+            "cards": [
+                {"type": "media-control", "entity": "media_player.pioneer_vsx_921"},
+                {
+                    "type": "tile",
+                    "entity": "number.pioneer_vsx_921_volume",
+                    "features": [{"type": "numeric-input", "style": "slider"}],
+                },
+                {
+                    "type": "tile",
+                    "entity": "select.pioneer_vsx_921_mcacc_memory",
+                    "features": [{"type": "select-options"}],
+                },
+                {
+                    "type": "tile",
+                    "entity": "select.pioneer_vsx_921_radio_preset",
+                    "features": [{"type": "select-options"}],
+                },
+                {
+                    "type": "entities",
+                    "entities": [
+                        "select.pioneer_vsx_921_input",
+                        "select.pioneer_vsx_921_listening_mode",
+                        "select.pioneer_vsx_921_dynamic_range_compression",
+                        "select.pioneer_vsx_921_speakers",
+                        "select.pioneer_vsx_921_sleep_timer",
+                    ],
+                },
+                {
+                    "type": "horizontal-stack",
+                    "cards": [
+                        {
+                            "type": "button",
+                            "entity": "script.movie_night",
+                            "name": "Filmabend",
+                            "tap_action": {"action": "toggle"},
+                        },
+                        {
+                            "type": "button",
+                            "entity": "script.night_mode",
+                            "name": "Nachtmodus",
+                            "tap_action": {"action": "toggle"},
+                        },
+                    ],
+                },
+            ],
+        }
+    ],
+}
+
+SCRIPTS = {
+    "movie_night": {
+        "alias": "Movie night",
+        "icon": "mdi:movie-open",
+        "sequence": [
+            {
+                "action": "media_player.turn_on",
+                "target": {"entity_id": "media_player.pioneer_vsx_921"},
+            },
+            {"delay": {"seconds": 5}},
+            {
+                "action": "media_player.select_source",
+                "target": {"entity_id": "media_player.pioneer_vsx_921"},
+                "data": {"source": "BD"},
+            },
+            {
+                "action": "select.select_option",
+                "target": {"entity_id": "select.pioneer_vsx_921_mcacc_memory"},
+                "data": {"option": "Movie"},
+            },
+            {
+                "action": "select.select_option",
+                "target": {"entity_id": "select.pioneer_vsx_921_dynamic_range_compression"},
+                "data": {"option": "off"},
+            },
+            {
+                "action": "number.set_value",
+                "target": {"entity_id": "number.pioneer_vsx_921_volume"},
+                "data": {"value": -30},
+            },
+        ],
+    },
+    "night_mode": {
+        "alias": "Night mode",
+        "icon": "mdi:weather-night",
+        "sequence": [
+            {
+                "action": "select.select_option",
+                "target": {"entity_id": "select.pioneer_vsx_921_mcacc_memory"},
+                "data": {"option": "Night"},
+            },
+            {
+                "action": "select.select_option",
+                "target": {"entity_id": "select.pioneer_vsx_921_dynamic_range_compression"},
+                "data": {"option": "max"},
+            },
+            {
+                "action": "number.set_value",
+                "target": {"entity_id": "number.pioneer_vsx_921_volume"},
+                "data": {"value": -45},
+            },
+        ],
+    },
+}
+
+
+def dashboard(page: Page) -> None:
+    """Create the README's example scripts and dashboard; screenshot it in German."""
+    info = page.evaluate(
+        """async ({dashboard, scripts}) => {
+            const hass = document.querySelector("home-assistant").hass;
+            for (const [id, config] of Object.entries(scripts)) {
+                await hass.callApi("POST", `config/script/config/${id}`, config);
+            }
+            const boards = await hass.callWS({type: "lovelace/dashboards/list"});
+            if (!boards.some((board) => board.url_path === "receiver-test")) {
+                await hass.callWS({
+                    type: "lovelace/dashboards/create", url_path: "receiver-test",
+                    title: "Receiver", icon: "mdi:audio-video", mode: "storage",
+                });
+            }
+            await hass.callWS({
+                type: "lovelace/config/save", url_path: "receiver-test", config: dashboard,
+            });
+            const states = Object.values(hass.states)
+                .filter((s) => s.entity_id.includes("pioneer"))
+                .map((s) => `${s.entity_id}=${s.state}`);
+            const issues = await hass.callWS({type: "repairs/list_issues"});
+            return {states, issues: issues.issues.map((i) => `${i.domain}/${i.issue_id}`)};
+            await hass.callWS({type: "config/core/update", language: "de"});
+            const [entry] = await hass.callWS({type: "config_entries/get", domain: "pioneer_avr"});
+            await hass.callApi("POST", `config/config_entries/entry/${entry.entry_id}/reload`);
+            await hass.callWS({
+                type: "frontend/set_user_data", key: "language",
+                value: {language: "de", number_format: "language", time_format: "language"},
+            });
+        }""",
+        {"dashboard": DASHBOARD, "scripts": SCRIPTS},
+    )
+    print(info)
+    page.wait_for_timeout(2000)
+    page.set_viewport_size({"width": 1280, "height": 1100})
+    page.goto(f"{URL}/receiver-test/0")
+    page.wait_for_timeout(4000)
+    shot(page, "25_dashboard_de")
+    page.get_by_text("Nachtmodus").click()
+    page.wait_for_timeout(4000)
+    shot(page, "26_dashboard_night_mode_de")
+    device_page_de(page)
+    shot(page, "27_device_page_de")
+
+
+def device_page_de(page: Page) -> None:
+    """Open the device page in the German UI."""
+    page.set_viewport_size({"width": 1280, "height": 1600})
+    page.goto(f"{URL}/config/integrations/integration/pioneer_avr")
+    page.get_by_text("1 Gerät").first.click()
+    page.get_by_text("Steuerelemente").or_(page.get_by_text("Steuerung")).first.wait_for(
+        timeout=30000
+    )
+
+
 def main() -> None:
     """Run the requested steps."""
     SHOTS.mkdir(exist_ok=True)
@@ -166,6 +364,9 @@ def main() -> None:
         "options": options,
         "standby_error": standby_error,
         "options_apply": options_apply,
+        "entities": entities,
+        "options_names": options_names,
+        "dashboard": dashboard,
     }
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()

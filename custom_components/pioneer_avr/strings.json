@@ -53,21 +53,108 @@
     "step": {
       "init": {
         "title": "Options",
+        "menu_options": {
+          "general": "Volume ceiling and inputs",
+          "mcacc": "Names of the MCACC memories",
+          "tuner": "Names of the radio presets"
+        }
+      },
+      "general": {
+        "title": "Volume ceiling and inputs",
         "data": {
           "max_volume_db": "Volume ceiling",
           "hidden_sources": "Inputs to hide"
         },
         "data_description": {
           "max_volume_db": "Home Assistant never sets a volume above this value. 100 % on the volume slider equals this value.",
-          "hidden_sources": "These inputs are left out of the input list (automations can still select them). Shown only while the receiver is connected."
+          "hidden_sources": "These inputs are left out of the input lists (automations can still select them). Shown only while the receiver is connected."
+        }
+      },
+      "mcacc": {
+        "title": "Names of the MCACC memories",
+        "description": "The receiver stores up to six MCACC memories (speaker calibration and equalizer). Give them names such as \"Movie\" or \"Night\". Memories without a name are not offered. Automations select memories by these names.",
+        "data": {
+          "memory_1": "Memory M1",
+          "memory_2": "Memory M2",
+          "memory_3": "Memory M3",
+          "memory_4": "Memory M4",
+          "memory_5": "Memory M5",
+          "memory_6": "Memory M6"
+        }
+      },
+      "tuner": {
+        "title": "Names of the radio presets",
+        "description": "One preset per line, as stored on the receiver: class A to G and number 1 to 9, e.g. `A1 = Radio 1`. Only these presets are offered; leave the field empty to offer all 63 by their numbers. Automations select presets by these names.",
+        "data": {
+          "tuner_presets": "Presets"
         }
       }
+    },
+    "error": {
+      "no_mcacc_names": "Name at least one memory.",
+      "duplicate_names": "Each name may be used only once.",
+      "invalid_preset_line": "This line is not in the form `A1 = Name`: {line}"
     }
   },
   "entity": {
     "number": {
       "volume_db": {
         "name": "Volume"
+      }
+    },
+    "select": {
+      "input": {
+        "name": "Input"
+      },
+      "listening_mode": {
+        "name": "Listening mode"
+      },
+      "mcacc_memory": {
+        "name": "MCACC memory"
+      },
+      "dynamic_range": {
+        "name": "Dynamic range compression",
+        "state": {
+          "off": "Off",
+          "auto": "Auto",
+          "mid": "Medium",
+          "max": "Maximum"
+        }
+      },
+      "speakers": {
+        "name": "Speakers",
+        "state": {
+          "off": "Off",
+          "a": "A",
+          "b": "B",
+          "a_b": "A+B"
+        }
+      },
+      "sleep_timer": {
+        "name": "Sleep timer",
+        "state": {
+          "off": "Off",
+          "30_min": "30 minutes",
+          "60_min": "60 minutes",
+          "90_min": "90 minutes"
+        }
+      },
+      "dimmer": {
+        "name": "Display brightness",
+        "state": {
+          "brightest": "Brightest",
+          "bright": "Bright",
+          "dark": "Dark",
+          "off": "Off"
+        }
+      },
+      "tuner_preset": {
+        "name": "Radio preset"
+      }
+    },
+    "switch": {
+      "tone": {
+        "name": "Tone control"
       }
     }
   },
@@ -86,6 +173,9 @@
     },
     "invalid_volume": {
       "message": "Invalid volume: {error}"
+    },
+    "not_supported": {
+      "message": "This receiver does not support this setting."
     }
   }
 }

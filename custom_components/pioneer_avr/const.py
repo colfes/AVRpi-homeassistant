@@ -19,6 +19,12 @@ DEFAULT_MAX_VOLUME_DB: Final = -10.0
 CONF_HIDDEN_SOURCES: Final = "hidden_sources"
 """Option: input ids (two-digit strings) left out of the input list."""
 
+CONF_MCACC_NAMES: Final = "mcacc_names"
+"""Option: names of the MCACC memories to offer (see ``options.py``)."""
+
+CONF_TUNER_PRESETS: Final = "tuner_presets"
+"""Option: names of the tuner presets to offer (see ``options.py``)."""
+
 #: Listening modes offered for selection: aiopioneer mode id -> the name shown
 #: in Home Assistant. A short list of modes that exist on practically every
 #: model of the VSX-921 generation; aiopioneer hides those not valid for the
