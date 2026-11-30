@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.venv/
+# Docker test instance state (created by dev/ scripts; contains credentials)
+dev/ha-config/
+dev/.credentials
+dev/screenshots/

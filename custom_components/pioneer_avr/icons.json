@@ -1,0 +1,9 @@
+{
+  "entity": {
+    "number": {
+      "volume_db": {
+        "default": "mdi:volume-high"
+      }
+    }
+  }
+}

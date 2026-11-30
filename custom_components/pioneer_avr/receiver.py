@@ -1,0 +1,319 @@
+"""Adapter between the aiopioneer library and this integration's entities.
+
+aiopioneer (https://github.com/crowbarz/aiopioneer) does the protocol work:
+the TCP session, reconnects, command pacing, retries while the receiver is
+busy, and decoding. This module adds what the entities need on top of it:
+
+* the connect sequence (connect, discover zones and inputs, first refresh)
+  and a light ``probe()`` for the config flow;
+* the main zone as plain typed properties instead of per-zone dicts;
+* any number of update listeners (aiopioneer allows one callback per zone);
+* the **volume ceiling**. Every volume write goes through
+  ``set_volume_raw``, which refuses values above the ceiling. Volume up/down
+  are computed here as absolute values (the receiver's own ``VU`` command
+  is never used, so repeated presses cannot overshoot). The ceiling is also
+  passed to aiopioneer as its ``max_volume`` parameter, which rejects
+  anything above it a second time.
+
+No Home Assistant imports, so this can be tested and used on its own.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from aiopioneer import PioneerAVR
+from aiopioneer.const import Zone
+from aiopioneer.exceptions import AVRError
+from aiopioneer.params import (
+    PARAM_ENABLED_FUNCTIONS,
+    PARAM_ENABLED_LISTENING_MODES,
+    PARAM_MAX_VOLUME,
+)
+
+from . import volume
+from .const import CANDIDATE_PORTS, LISTENING_MODE_IDS
+
+_LOGGER = logging.getLogger(__name__)
+
+#: Only the "basic" function group: power, volume, mute, input, listening
+#: mode and device information. Keeps start-up fast and the connection quiet,
+#: and avoids decoding errors some models raise for advanced DSP settings
+#: (e.g. aiopioneer issue #95 on the VSX-1021, a sibling of the VSX-921).
+ENABLED_FUNCTIONS = ["basic"]
+
+Listener = Callable[[], None]
+
+
+class CannotConnect(Exception):
+    """The receiver cannot be reached or does not speak the Pioneer protocol."""
+
+
+class ReceiverCommandError(Exception):
+    """The receiver could not carry out a command."""
+
+
+class VolumeAboveCeilingError(ReceiverCommandError):
+    """A volume above the configured ceiling was requested."""
+
+
+@dataclass(frozen=True, slots=True)
+class ReceiverInfo:
+    """Identity of a receiver, as found by ``probe()``."""
+
+    host: str
+    port: int
+    model: str | None
+    mac: str | None
+    firmware: str | None
+
+
+async def probe(host: str, port: int | None = None) -> ReceiverInfo:
+    """Find the control port of a receiver and read its identity.
+
+    Tries ``port``, or else each of ``CANDIDATE_PORTS``. Raises
+    ``CannotConnect`` if none answers like a Pioneer receiver.
+    """
+    errors = []
+    for candidate in [port] if port else CANDIDATE_PORTS:
+        avr = PioneerAVR(host, candidate, params={PARAM_ENABLED_FUNCTIONS: ENABLED_FUNCTIONS})
+        try:
+            await avr.connect(reconnect=False)
+            await avr.query_device_info()
+            amp = avr.properties.amp
+            return ReceiverInfo(
+                host=host,
+                port=candidate,
+                model=amp.get("model"),
+                mac=amp.get("mac_addr"),
+                firmware=amp.get("software_version"),
+            )
+        except (AVRError, OSError) as err:
+            _LOGGER.debug("No Pioneer receiver on %s:%s: %r", host, candidate, err)
+            errors.append(f"port {candidate}: {err}")
+        finally:
+            await avr.shutdown()
+    raise CannotConnect(f"{host}: " + "; ".join(errors))
+
+
+class PioneerReceiver:
+    """Main zone of one receiver, with a hard volume ceiling."""
+
+    def __init__(self, host: str, port: int, *, max_volume_db: float) -> None:
+        """Prepare the connection; call ``connect()`` to open it."""
+        self.host = host
+        self.port = port
+        self._ceiling = volume.db_to_raw(max_volume_db)
+        self._listeners: list[Listener] = []
+        self._avr = PioneerAVR(
+            host,
+            port,
+            params={
+                PARAM_ENABLED_FUNCTIONS: ENABLED_FUNCTIONS,
+                PARAM_ENABLED_LISTENING_MODES: list(LISTENING_MODE_IDS),
+                PARAM_MAX_VOLUME: self._ceiling,  # second guard, see module doc
+            },
+        )
+
+    # -- lifecycle ----------------------------------------------------------
+
+    async def connect(self) -> None:
+        """Connect, discover inputs and read the current state.
+
+        Afterwards aiopioneer keeps the connection open and reconnects on its
+        own. Raises ``CannotConnect`` on failure.
+        """
+        avr = self._avr
+        try:
+            await avr.connect()
+            await avr.query_zones()
+            if Zone.Z1 not in avr.properties.zones:
+                raise CannotConnect(f"{self.host}: main zone not found")
+            await avr.build_source_dict()
+            await avr.refresh()
+        except (AVRError, OSError) as err:
+            await avr.shutdown()
+            raise CannotConnect(f"{self.host}:{self.port}: {err}") from err
+        except CannotConnect:
+            await avr.shutdown()
+            raise
+        # Zone callbacks can only be registered once the zones are known.
+        avr.set_zone_callback(Zone.Z1, self._notify)
+        avr.set_zone_callback(Zone.ALL, self._notify)  # e.g. listening mode
+
+    async def shutdown(self) -> None:
+        """Disconnect for good."""
+        self._avr.clear_zone_callbacks()
+        await self._avr.shutdown()
+
+    def add_listener(self, listener: Listener) -> Callable[[], None]:
+        """Call ``listener()`` on every state change; returns a remover."""
+        self._listeners.append(listener)
+        return lambda: self._listeners.remove(listener)
+
+    def _notify(self) -> None:
+        for listener in list(self._listeners):
+            listener()
+
+    # -- state -------------------------------------------------------------
+
+    @property
+    def available(self) -> bool:
+        """True while connected and the power state is known."""
+        return self._avr.available and self.power is not None
+
+    @property
+    def power(self) -> bool | None:
+        """True if the main zone is on, False in standby, None if unknown."""
+        return self._avr.properties.power.get(Zone.Z1)
+
+    @property
+    def volume_raw(self) -> int | None:
+        """Main-zone volume in raw steps (0..185), or None if unknown."""
+        return self._avr.properties.volume.get(Zone.Z1)
+
+    @property
+    def volume_db(self) -> float | None:
+        """Main-zone volume in dB, or None if unknown."""
+        raw = self.volume_raw
+        return None if raw is None else volume.raw_to_db(raw)
+
+    @property
+    def ceiling_raw(self) -> int:
+        """Highest raw volume this integration will ever send."""
+        return self._ceiling
+
+    @property
+    def ceiling_db(self) -> float:
+        """The ceiling in dB."""
+        return volume.raw_to_db(self._ceiling)
+
+    @property
+    def muted(self) -> bool | None:
+        """True if muted, None if unknown."""
+        return self._avr.properties.mute.get(Zone.Z1)
+
+    @property
+    def source(self) -> str | None:
+        """Name of the current input, None if unknown."""
+        properties = self._avr.properties
+        source_id = properties.source_id.get(Zone.Z1)
+        return None if source_id is None else properties.get_source_name(source_id)
+
+    @property
+    def source_list(self) -> list[str]:
+        """Names of the inputs the receiver reported, in receiver order."""
+        return list(self._avr.properties.get_source_dict(Zone.Z1).values())
+
+    @property
+    def sound_mode(self) -> str | None:
+        """Name of the current listening mode, None if unknown."""
+        return self._avr.properties.listening_mode
+
+    @property
+    def sound_mode_list(self) -> list[str]:
+        """Listening modes selectable for the current input signal."""
+        return self._avr.get_listening_modes() or []
+
+    @property
+    def model(self) -> str | None:
+        """Model name, e.g. ``VSX-921``, if the receiver reports it."""
+        return self._avr.properties.amp.get("model")
+
+    @property
+    def mac(self) -> str | None:
+        """MAC address, if the receiver reports it."""
+        return self._avr.properties.amp.get("mac_addr")
+
+    @property
+    def firmware(self) -> str | None:
+        """Firmware version, if the receiver reports it."""
+        return self._avr.properties.amp.get("software_version")
+
+    def diagnostics(self) -> dict[str, Any]:
+        """Snapshot of the library state for a diagnostics download."""
+        properties = self._avr.properties
+        return {
+            "available": self.available,
+            "zones": sorted(properties.zones),
+            "power": properties.power,
+            "volume": properties.volume,
+            "max_volume": properties.max_volume,
+            "mute": properties.mute,
+            "source_id": properties.source_id,
+            "sources": properties.get_source_dict(),
+            "listening_mode": [properties.listening_mode, properties.listening_mode_id],
+            "available_listening_modes": properties.available_listening_modes,
+            "amp": properties.amp,
+            "params": self._avr.params.params_all,
+        }
+
+    # -- commands ----------------------------------------------------------
+
+    async def turn_on(self) -> None:
+        """Switch the main zone on (needs network standby on the receiver)."""
+        await self._run(self._avr.power_on(Zone.Z1))
+
+    async def turn_off(self) -> None:
+        """Switch the main zone to standby."""
+        await self._run(self._avr.power_off(Zone.Z1))
+
+    async def set_volume_raw(self, raw: int) -> None:
+        """Set the volume in raw steps. The single gate for volume writes."""
+        if not volume.RAW_MIN <= raw <= self._ceiling:
+            raise VolumeAboveCeilingError(
+                f"{volume.raw_to_db(raw):+.1f} dB is above the volume ceiling "
+                f"of {self.ceiling_db:+.1f} dB"
+            )
+        await self._run(self._avr.set_volume_level(raw, Zone.Z1))
+
+    async def set_volume_db(self, db: float) -> None:
+        """Set the volume in dB (at most the ceiling)."""
+        await self.set_volume_raw(volume.db_to_raw(db))
+
+    async def set_volume_level(self, level: float) -> None:
+        """Set the volume from a 0.0..1.0 slider level (1.0 = the ceiling)."""
+        await self.set_volume_raw(volume.level_to_raw(level, self._ceiling))
+
+    async def volume_up(self) -> None:
+        """Raise the volume by 1 dB, stopping at the ceiling."""
+        target = volume.step_up(self._current_volume(), self._ceiling)
+        if target is not None:
+            await self.set_volume_raw(target)
+
+    async def volume_down(self) -> None:
+        """Lower the volume by 1 dB (to the ceiling if above it)."""
+        await self.set_volume_raw(volume.step_down(self._current_volume(), self._ceiling))
+
+    async def set_mute(self, mute: bool) -> None:
+        """Mute or unmute the main zone."""
+        method = self._avr.mute_on if mute else self._avr.mute_off
+        await self._run(method(Zone.Z1))
+
+    async def select_source(self, source: str) -> None:
+        """Select an input by name (one of ``source_list``)."""
+        if source not in self.source_list:
+            raise ReceiverCommandError(f"Unknown input {source!r}")
+        await self._run(self._avr.select_source(source, Zone.Z1))
+
+    async def select_sound_mode(self, sound_mode: str) -> None:
+        """Select a listening mode by name (one of ``sound_mode_list``)."""
+        if sound_mode not in self.sound_mode_list:
+            raise ReceiverCommandError(f"Listening mode {sound_mode!r} is not available now")
+        await self._run(self._avr.select_listening_mode(sound_mode))
+
+    def _current_volume(self) -> int:
+        if (raw := self.volume_raw) is None:
+            raise ReceiverCommandError("The current volume is not known")
+        return raw
+
+    @staticmethod
+    async def _run(command: Any) -> None:
+        """Await an aiopioneer command, turning its errors into ours."""
+        try:
+            await command
+        except AVRError as err:
+            raise ReceiverCommandError(str(err)) from err

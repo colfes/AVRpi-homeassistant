@@ -1,0 +1,6 @@
+# Test dependencies. pytest-homeassistant-custom-component pins a matching
+# homeassistant release, so bumping it upgrades the test target. Keep the
+# aiopioneer pin equal to the one in custom_components/pioneer_avr/manifest.json.
+pytest-homeassistant-custom-component==0.13.375
+aiopioneer==0.11.0
+ruff==0.17.6

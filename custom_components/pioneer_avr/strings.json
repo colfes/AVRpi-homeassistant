@@ -1,0 +1,83 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Set up a Pioneer receiver",
+        "description": "For Pioneer VSX/SC network receivers from about 2009 to 2016 (e.g. VSX-921). Newer models use the Onkyo integration instead.\n\nTo switch the receiver on from Home Assistant, enable **Network Standby** in the receiver's setup menu.",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "max_volume_db": "Volume ceiling"
+        },
+        "data_description": {
+          "host": "IP address or host name of the receiver. Give it a fixed address in your router.",
+          "port": "Leave empty to detect it (23, then 8102). Port 8102 accepts only one connection, so use 23 if a phone app uses 8102.",
+          "max_volume_db": "Home Assistant never sets a volume above this value. 100 % on the volume slider equals this value."
+        }
+      },
+      "discovery_confirm": {
+        "title": "Set up {name}",
+        "description": "Found {name} at {host}.",
+        "data": {
+          "max_volume_db": "Volume ceiling"
+        },
+        "data_description": {
+          "max_volume_db": "Home Assistant never sets a volume above this value. 100 % on the volume slider equals this value."
+        }
+      },
+      "reconfigure": {
+        "title": "Change the receiver's address",
+        "data": {
+          "host": "Host",
+          "port": "Port"
+        },
+        "data_description": {
+          "host": "IP address or host name of the receiver.",
+          "port": "Leave empty to detect it (23, then 8102)."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "No Pioneer receiver answered at this address. Check the address, that the receiver is plugged in, and that no other app holds port 8102."
+    },
+    "abort": {
+      "already_configured": "This receiver is already set up.",
+      "cannot_connect": "The receiver cannot be reached.",
+      "not_supported": "This device does not answer the Pioneer control protocol. Pioneer receivers from 2016 on are supported by the Onkyo integration.",
+      "reconfigure_successful": "The address was updated.",
+      "wrong_device": "A different receiver answered at this address."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Volume ceiling",
+        "data": {
+          "max_volume_db": "Volume ceiling"
+        },
+        "data_description": {
+          "max_volume_db": "Home Assistant never sets a volume above this value. 100 % on the volume slider equals this value. The receiver reconnects to apply a change."
+        }
+      }
+    }
+  },
+  "entity": {
+    "number": {
+      "volume_db": {
+        "name": "Volume"
+      }
+    }
+  },
+  "exceptions": {
+    "cannot_connect": {
+      "message": "Cannot connect to the receiver at {host}: {error}"
+    },
+    "command_failed": {
+      "message": "The receiver did not carry out the command: {error}"
+    },
+    "volume_above_ceiling": {
+      "message": "Refused: {error}. Raise the volume ceiling in the integration options if needed."
+    }
+  }
+}

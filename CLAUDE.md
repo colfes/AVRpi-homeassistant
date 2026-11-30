@@ -1,0 +1,14 @@
+# Notes for AI assistants
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) first: layout, architecture, test commands, simulator.
+
+Rules for this repo:
+- **Volume safety is the top priority.** Never add a code path that sends a main-zone volume above the configured ceiling or uses the relative `VU` command. All volume writes go through `PioneerReceiver.set_volume_raw`. The invariants are listed in CONTRIBUTING.md and covered by tests; keep them passing.
+- Protocol work belongs to aiopioneer (pinned in `manifest.json` and `requirements_test.txt`, keep both equal). Don't re-implement the protocol here; extend `receiver.py`.
+- **Tests:**
+  - Run `dev/run-tests.sh` (ruff + pytest in a Python 3.14 container) before committing.
+  - New behaviour gets a test against `tools/pioneer_simulator.py`.
+  - Extend the simulator rather than mocking aiopioneer.
+- **Translations:** user-facing text goes in `strings.json`, then copy it to `translations/en.json` and update `translations/de.json`.
+- **Test instance:** use `dev/test-instance.sh` (localhost only, random password) and run `down` when done.
+- **GitHub:** only push to this repository. Ask the owner before anything upstream (issues or PRs on aiopioneer or ha-pioneer_async).

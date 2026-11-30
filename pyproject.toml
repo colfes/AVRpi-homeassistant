@@ -1,0 +1,29 @@
+# Tooling only: the integration itself is installed by copying
+# custom_components/pioneer_avr (HACS / Home Assistant Marketplace does that).
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "tools"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+timeout = 60
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "D", "RUF", "ASYNC", "PT", "S"]
+ignore = [
+  "D203", "D213",  # docstring layout: keep pydocstyle's google-ish defaults
+  "D105", "D107",  # magic methods / __init__ documented by the class
+  "S101",  # assert is fine for invariants (Home Assistant uses it the same way)
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D", "S104", "ASYNC109"]
+"tools/**" = ["S104"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["custom_components", "pioneer_simulator"]
+combine-as-imports = true

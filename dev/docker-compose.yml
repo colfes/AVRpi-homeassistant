@@ -1,0 +1,26 @@
+# Throw-away Home Assistant with this integration and a simulated receiver.
+# Use dev/test-instance.sh (up / down / panel) instead of calling this directly.
+# Everything listens on 127.0.0.1 only.
+name: pioneer-avr-dev
+
+services:
+  receiver:
+    # Simulated VSX-921 (tools/pioneer_simulator.py) on ports 23 and 8102.
+    image: python:3.14-slim
+    command: ["python", "-u", "/tools/pioneer_simulator.py", "--port", "23", "--port", "8102"]
+    volumes:
+      - ../tools:/tools:ro
+    ports:
+      - "127.0.0.1:2323:23"  # "front panel": printf '150VL\r' | nc 127.0.0.1 2323
+
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:2026.11.3
+    volumes:
+      - ./ha-config:/config
+      - ../custom_components/pioneer_avr:/config/custom_components/pioneer_avr:ro
+    environment:
+      TZ: Europe/Berlin
+    ports:
+      - "127.0.0.1:8123:8123"
+    depends_on:
+      - receiver

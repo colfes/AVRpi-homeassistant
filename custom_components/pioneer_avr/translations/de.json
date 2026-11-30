@@ -1,0 +1,83 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Pioneer-Receiver einrichten",
+        "description": "Für Pioneer VSX/SC-Netzwerk-Receiver von etwa 2009 bis 2016 (z. B. VSX-921). Neuere Modelle nutzen stattdessen die Onkyo-Integration.\n\nDamit Home Assistant den Receiver einschalten kann, im Setup-Menü des Receivers **Network Standby** aktivieren.",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "max_volume_db": "Maximale Lautstärke"
+        },
+        "data_description": {
+          "host": "IP-Adresse oder Hostname des Receivers. Am besten im Router eine feste Adresse vergeben.",
+          "port": "Leer lassen zum automatischen Erkennen (23, dann 8102). Port 8102 erlaubt nur eine Verbindung; nutzt eine Handy-App 8102, hier 23 verwenden.",
+          "max_volume_db": "Home Assistant stellt nie eine höhere Lautstärke ein. 100 % am Lautstärkeregler entsprechen diesem Wert."
+        }
+      },
+      "discovery_confirm": {
+        "title": "{name} einrichten",
+        "description": "{name} unter {host} gefunden.",
+        "data": {
+          "max_volume_db": "Maximale Lautstärke"
+        },
+        "data_description": {
+          "max_volume_db": "Home Assistant stellt nie eine höhere Lautstärke ein. 100 % am Lautstärkeregler entsprechen diesem Wert."
+        }
+      },
+      "reconfigure": {
+        "title": "Adresse des Receivers ändern",
+        "data": {
+          "host": "Host",
+          "port": "Port"
+        },
+        "data_description": {
+          "host": "IP-Adresse oder Hostname des Receivers.",
+          "port": "Leer lassen zum automatischen Erkennen (23, dann 8102)."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Unter dieser Adresse antwortet kein Pioneer-Receiver. Adresse prüfen, ob der Receiver eingesteckt ist und ob keine andere App Port 8102 belegt."
+    },
+    "abort": {
+      "already_configured": "Dieser Receiver ist bereits eingerichtet.",
+      "cannot_connect": "Der Receiver ist nicht erreichbar.",
+      "not_supported": "Dieses Gerät antwortet nicht auf das Pioneer-Steuerprotokoll. Pioneer-Receiver ab 2016 unterstützt die Onkyo-Integration.",
+      "reconfigure_successful": "Die Adresse wurde aktualisiert.",
+      "wrong_device": "Unter dieser Adresse antwortet ein anderer Receiver."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Maximale Lautstärke",
+        "data": {
+          "max_volume_db": "Maximale Lautstärke"
+        },
+        "data_description": {
+          "max_volume_db": "Home Assistant stellt nie eine höhere Lautstärke ein. 100 % am Lautstärkeregler entsprechen diesem Wert. Zum Übernehmen verbindet sich die Integration neu."
+        }
+      }
+    }
+  },
+  "entity": {
+    "number": {
+      "volume_db": {
+        "name": "Lautstärke"
+      }
+    }
+  },
+  "exceptions": {
+    "cannot_connect": {
+      "message": "Keine Verbindung zum Receiver unter {host}: {error}"
+    },
+    "command_failed": {
+      "message": "Der Receiver hat den Befehl nicht ausgeführt: {error}"
+    },
+    "volume_above_ceiling": {
+      "message": "Abgelehnt: {error}. Bei Bedarf die maximale Lautstärke in den Optionen der Integration erhöhen."
+    }
+  }
+}
