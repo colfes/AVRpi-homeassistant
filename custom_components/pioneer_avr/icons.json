@@ -1,5 +1,13 @@
 {
   "entity": {
+    "button": {
+      "volume_up": {
+        "default": "mdi:volume-plus"
+      },
+      "volume_down": {
+        "default": "mdi:volume-minus"
+      }
+    },
     "number": {
       "volume_db": {
         "default": "mdi:volume-high"
@@ -19,6 +27,12 @@
         "default": "mdi:arrow-collapse-vertical",
         "state": {
           "off": "mdi:arrow-expand-vertical"
+        }
+      },
+      "dialog_enhancement": {
+        "default": "mdi:account-voice",
+        "state": {
+          "off": "mdi:account-voice-off"
         }
       },
       "speakers": {
@@ -41,6 +55,11 @@
       },
       "tuner_preset": {
         "default": "mdi:radio"
+      }
+    },
+    "sensor": {
+      "display": {
+        "default": "mdi:card-text-outline"
       }
     },
     "switch": {

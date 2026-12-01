@@ -62,8 +62,9 @@ async def test_listening_modes_are_the_short_list(
 async def test_unlisted_mode_shows_receiver_name(
     hass: HomeAssistant, receiver: PioneerReceiver, simulator: PioneerSimulator
 ) -> None:
-    await front_panel(simulator, "0101SR")  # ACTION, not in the short list
-    await wait_for(hass, lambda: receiver.sound_mode == "ACTION")
+    await front_panel(simulator, "0101SR")  # Action, not in the short list
+    await wait_for(hass, lambda: receiver.sound_mode == "Action")
+    assert "Action" not in receiver.sound_mode_list
 
 
 async def test_volume_above_ceiling_is_refused_before_sending(

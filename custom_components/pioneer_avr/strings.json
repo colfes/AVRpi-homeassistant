@@ -54,19 +54,23 @@
       "init": {
         "title": "Options",
         "menu_options": {
-          "general": "Volume ceiling and inputs",
+          "general": "Volume ceiling, volume step and inputs",
+          "listening_modes": "Listening modes to offer",
           "mcacc": "Names of the MCACC memories",
-          "tuner": "Names of the radio presets"
+          "tuner": "Names of the radio presets",
+          "zone2": "Zone 2"
         }
       },
       "general": {
-        "title": "Volume ceiling and inputs",
+        "title": "Volume ceiling, volume step and inputs",
         "data": {
           "max_volume_db": "Volume ceiling",
+          "volume_step_db": "Volume step",
           "hidden_sources": "Inputs to hide"
         },
         "data_description": {
           "max_volume_db": "Home Assistant never sets a volume above this value. 100 % on the volume slider equals this value.",
+          "volume_step_db": "How much the volume changes per press of Volume up/down (buttons and media player).",
           "hidden_sources": "These inputs are left out of the input lists (automations can still select them). Shown only while the receiver is connected."
         }
       },
@@ -88,12 +92,31 @@
         "data": {
           "tuner_presets": "Presets"
         }
+      },
+      "listening_modes": {
+        "title": "Listening modes to offer",
+        "description": "Choose the listening modes that appear in the lists. Not every receiver has every mode, and a mode is only offered while it suits the input signal (stereo or multichannel). Automations select modes by these names.",
+        "data": {
+          "listening_modes": "Listening modes"
+        }
+      },
+      "zone2": {
+        "title": "Zone 2",
+        "description": "Control zone 2 (speakers in another room, connected to the receiver's zone 2 outputs). It appears as a sub-device of the receiver, \"Zone 2\", which can be placed in another area.",
+        "data": {
+          "zone2": "Control zone 2",
+          "zone2_max_volume_db": "Volume ceiling of zone 2"
+        },
+        "data_description": {
+          "zone2_max_volume_db": "Home Assistant never sets a zone 2 volume above this value. Zone 2 has a scale of its own (up to 0 dB)."
+        }
       }
     },
     "error": {
       "no_mcacc_names": "Name at least one memory.",
       "duplicate_names": "Each name may be used only once.",
-      "invalid_preset_line": "This line is not in the form `A1 = Name`: {line}"
+      "invalid_preset_line": "This line is not in the form `A1 = Name`: {line}",
+      "no_listening_modes": "Choose at least one listening mode."
     }
   },
   "entity": {
@@ -119,6 +142,17 @@
           "auto": "Auto",
           "mid": "Medium",
           "max": "Maximum"
+        }
+      },
+      "dialog_enhancement": {
+        "name": "Dialog enhancement",
+        "state": {
+          "off": "Off",
+          "flat": "Flat",
+          "up_1": "+1",
+          "up_2": "+2",
+          "up_3": "+3",
+          "up_4": "+4"
         }
       },
       "speakers": {
@@ -156,6 +190,19 @@
       "tone": {
         "name": "Tone control"
       }
+    },
+    "button": {
+      "volume_up": {
+        "name": "Volume up"
+      },
+      "volume_down": {
+        "name": "Volume down"
+      }
+    },
+    "sensor": {
+      "display": {
+        "name": "Display"
+      }
     }
   },
   "exceptions": {
@@ -176,6 +223,12 @@
     },
     "not_supported": {
       "message": "This receiver does not support this setting."
+    },
+    "media_control_unavailable": {
+      "message": "The current input cannot be controlled this way: {error}"
+    },
+    "zone2_off": {
+      "message": "Zone 2 is in standby. Switch it on first."
     }
   }
 }

@@ -7,7 +7,7 @@ services:
   receiver:
     # Simulated VSX-921 (tools/pioneer_simulator.py) on ports 23 and 8102.
     image: python:3.14-slim
-    command: ["python", "-u", "/tools/pioneer_simulator.py", "--host", "0.0.0.0", "--port", "23", "--port", "8102"]
+    command: ["python", "-u", "/tools/pioneer_simulator.py", "--host", "0.0.0.0", "--port", "23", "--port", "8102", "--demo-scroll"]
     volumes:
       - ../tools:/tools:ro
     ports:

@@ -16,8 +16,10 @@ from custom_components.pioneer_avr.features import (
 from custom_components.pioneer_avr.options import (
     InvalidPresetLine,
     format_tuner_presets,
+    listening_modes,
     mcacc_names,
     parse_tuner_presets,
+    receiver_settings,
     tuner_preset_names,
 )
 from custom_components.pioneer_avr.receiver import (
@@ -52,6 +54,21 @@ async def receiver(simulator: PioneerSimulator) -> AsyncGenerator[PioneerReceive
 )
 def test_sleep_timer_option(minutes_left: int | None, option: int | None) -> None:
     assert sleep_timer_option(minutes_left) == option
+
+
+def test_receiver_settings_defaults() -> None:
+    assert receiver_settings({}) == {
+        "max_volume_db": -10.0,
+        "hidden_sources": [],
+        "volume_step_db": 1.0,
+        "listening_modes": [6, 151, 5, 7, 8, 1, 10, 112],
+        "zone2_max_volume_db": -10.0,
+    }
+
+
+def test_listening_modes_order() -> None:
+    assert listening_modes({"listening_modes": ["213", "101", "7", "6"]}) == [6, 7, 101, 213]
+    assert listening_modes({"listening_modes": []}) == listening_modes({})
 
 
 def test_tuner_preset_codes() -> None:

@@ -14,21 +14,29 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.pioneer_avr import receiver as receiver_module
 from custom_components.pioneer_avr.const import (
     CONF_HIDDEN_SOURCES,
+    CONF_LISTENING_MODES,
     CONF_MAX_VOLUME_DB,
     CONF_MCACC_NAMES,
     CONF_TUNER_PRESETS,
+    CONF_VOLUME_STEP_DB,
     DOMAIN,
 )
 from pioneer_simulator import PioneerSimulator
 
 from .conftest import HOST, MAC
 
+MENU = ["general", "listening_modes", "mcacc", "tuner"]
+
 
 async def _open_options(hass: HomeAssistant, entry: MockConfigEntry, step: str) -> dict:
-    """Open the options menu and pick ``step``."""
+    """Open the options menu and pick ``step``.
+
+    The simulator has a zone 2, so a connected entry also offers "zone2".
+    """
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["type"] is FlowResultType.MENU
-    assert result["menu_options"] == ["general", "mcacc", "tuner"]
+    loaded = entry.state is ConfigEntryState.LOADED
+    assert result["menu_options"] == [*MENU, "zone2"] if loaded else MENU
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"next_step_id": step}
     )
@@ -223,7 +231,11 @@ async def test_options_flow_applies_without_reload(
     )
     await hass.async_block_till_done()
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert entry.options == {CONF_MAX_VOLUME_DB: -25.0, CONF_HIDDEN_SOURCES: ["01", "02"]}
+    assert entry.options == {
+        CONF_MAX_VOLUME_DB: -25.0,
+        CONF_VOLUME_STEP_DB: 1.0,
+        CONF_HIDDEN_SOURCES: ["01", "02"],
+    }
     assert entry.state is ConfigEntryState.LOADED
     assert entry.runtime_data is receiver  # applied live, no reconnect
     assert receiver.ceiling_db == -25.0
@@ -242,7 +254,11 @@ async def test_options_flow_while_not_connected_keeps_hidden_inputs(
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {CONF_MAX_VOLUME_DB: -12.0}
     )
-    assert config_entry.options == {CONF_MAX_VOLUME_DB: -12.0, CONF_HIDDEN_SOURCES: ["04"]}
+    assert config_entry.options == {
+        CONF_MAX_VOLUME_DB: -12.0,
+        CONF_VOLUME_STEP_DB: 1.0,
+        CONF_HIDDEN_SOURCES: ["04"],
+    }
 
 
 async def test_options_flow_mcacc_names(
@@ -294,3 +310,38 @@ async def test_options_flow_tuner_presets(
     assert schema_key.description == {"suggested_value": "A1 = Radio 1\nB3 = Jazz"}
     result = await hass.config_entries.options.async_configure(result["flow_id"], {})
     assert entry.options[CONF_TUNER_PRESETS] == {}  # empty: offer all presets
+
+
+async def test_options_flow_listening_modes(
+    hass: HomeAssistant, setup_integration: MockConfigEntry, simulator: PioneerSimulator
+) -> None:
+    entry = setup_integration
+    result = await _open_options(hass, entry, "listening_modes")
+    selector = result["data_schema"].schema[CONF_LISTENING_MODES]
+    labels = {option["value"]: option["label"] for option in selector.config["options"]}
+    assert labels["101"] == "Action"
+    assert labels["56"] == "THX CINEMA"  # aiopioneer's name
+    assert len(set(labels.values())) == len(labels)  # names are unique
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_LISTENING_MODES: []}
+    )
+    assert result["errors"] == {"base": "no_listening_modes"}
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_LISTENING_MODES: ["101", "1", "6"]}
+    )
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    player = "media_player.pioneer_vsx_921"
+    # Default modes first, in their usual order; applied live.
+    assert hass.states.get(player).attributes["sound_mode_list"] == [
+        "Auto Surround",
+        "Stereo",
+        "Action",
+    ]
+    await hass.services.async_call(
+        "media_player",
+        "select_sound_mode",
+        {"entity_id": player, "sound_mode": "Action"},
+        blocking=True,
+    )
+    assert simulator.state.listening_mode == "0101"

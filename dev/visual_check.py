@@ -61,7 +61,9 @@ def setup(page: Page) -> None:
 def device_page(page: Page) -> None:
     """Open the receiver's device page."""
     page.goto(f"{URL}/config/integrations/integration/pioneer_avr")
-    page.get_by_text("1 device").first.click()
+    page.get_by_text(re.compile(r"\d devices?")).first.click()
+    if "/config/devices/dashboard" in page.url or page.get_by_text("Zone 2").count():
+        page.get_by_text("Pioneer VSX-921", exact=True).first.click()  # 2 devices: a list
     page.get_by_text("Controls").wait_for(timeout=30000)
 
 
@@ -185,36 +187,39 @@ def options_names(page: Page) -> None:
     more_info(page, "24_mcacc_select", "select.pioneer_vsx_921_mcacc_memory")
 
 
+PLAYER = "media_player.pioneer_vsx_921"
+
+#: The README's example dashboard (keep both in step).
 DASHBOARD = {
     "title": "Receiver",
     "views": [
         {
             "title": "Wohnzimmer",
             "cards": [
-                {"type": "media-control", "entity": "media_player.pioneer_vsx_921"},
                 {
                     "type": "tile",
-                    "entity": "number.pioneer_vsx_921_volume",
-                    "features": [{"type": "numeric-input", "style": "slider"}],
+                    "entity": PLAYER,
+                    "features_position": "bottom",
+                    "features": [
+                        {"type": "media-player-volume-buttons"},
+                        {"type": "media-player-playback"},
+                        {"type": "media-player-source"},
+                    ],
                 },
+                {"type": "tile", "entity": "sensor.pioneer_vsx_921_display"},
                 {
                     "type": "tile",
                     "entity": "select.pioneer_vsx_921_mcacc_memory",
                     "features": [{"type": "select-options"}],
                 },
                 {
-                    "type": "tile",
-                    "entity": "select.pioneer_vsx_921_radio_preset",
-                    "features": [{"type": "select-options"}],
-                },
-                {
                     "type": "entities",
                     "entities": [
-                        "select.pioneer_vsx_921_input",
                         "select.pioneer_vsx_921_listening_mode",
                         "select.pioneer_vsx_921_dynamic_range_compression",
-                        "select.pioneer_vsx_921_speakers",
+                        "select.pioneer_vsx_921_dialog_enhancement",
                         "select.pioneer_vsx_921_sleep_timer",
+                        "select.pioneer_vsx_921_radio_preset",
                     ],
                 },
                 {
@@ -265,6 +270,11 @@ SCRIPTS = {
                 "data": {"option": "off"},
             },
             {
+                "action": "select.select_option",
+                "target": {"entity_id": "select.pioneer_vsx_921_dialog_enhancement"},
+                "data": {"option": "off"},
+            },
+            {
                 "action": "number.set_value",
                 "target": {"entity_id": "number.pioneer_vsx_921_volume"},
                 "data": {"value": -30},
@@ -284,6 +294,11 @@ SCRIPTS = {
                 "action": "select.select_option",
                 "target": {"entity_id": "select.pioneer_vsx_921_dynamic_range_compression"},
                 "data": {"option": "max"},
+            },
+            {
+                "action": "select.select_option",
+                "target": {"entity_id": "select.pioneer_vsx_921_dialog_enhancement"},
+                "data": {"option": "up_2"},
             },
             {
                 "action": "number.set_value",
@@ -318,13 +333,6 @@ def dashboard(page: Page) -> None:
                 .map((s) => `${s.entity_id}=${s.state}`);
             const issues = await hass.callWS({type: "repairs/list_issues"});
             return {states, issues: issues.issues.map((i) => `${i.domain}/${i.issue_id}`)};
-            await hass.callWS({type: "config/core/update", language: "de"});
-            const [entry] = await hass.callWS({type: "config_entries/get", domain: "pioneer_avr"});
-            await hass.callApi("POST", `config/config_entries/entry/${entry.entry_id}/reload`);
-            await hass.callWS({
-                type: "frontend/set_user_data", key: "language",
-                value: {language: "de", number_format: "language", time_format: "language"},
-            });
         }""",
         {"dashboard": DASHBOARD, "scripts": SCRIPTS},
     )
@@ -341,11 +349,106 @@ def dashboard(page: Page) -> None:
     shot(page, "27_device_page_de")
 
 
+def german(page: Page) -> None:
+    """Switch server and user language to German (entity names need a restart after)."""
+    page.evaluate(
+        """async () => {
+            const hass = document.querySelector("home-assistant").hass;
+            await hass.callWS({type: "config/core/update", language: "de"});
+            await hass.callWS({
+                type: "frontend/set_user_data", key: "language",
+                value: {language: "de", number_format: "language", time_format: "language"},
+            });
+        }"""
+    )
+
+
+def options_step(page: Page, menu_item: str) -> None:
+    """Open the options and pick ``menu_item`` (English UI)."""
+    options(page)
+    page.get_by_text(menu_item).click()
+    page.wait_for_timeout(2000)
+
+
+def listening_modes(page: Page) -> None:
+    """Offer Action and Drama too, via the options."""
+    options_step(page, "Listening modes to offer")
+    shot(page, "28_options_listening_modes")
+    page.evaluate(
+        """async () => {
+            const hass = document.querySelector("home-assistant").hass;
+            const [entry] = await hass.callWS({type: "config_entries/get", domain: "pioneer_avr"});
+            const flow = await hass.callApi("POST", "config/config_entries/options/flow",
+                {handler: entry.entry_id});
+            await hass.callApi("POST", `config/config_entries/options/flow/${flow.flow_id}`,
+                {next_step_id: "listening_modes"});
+            await hass.callApi("POST", `config/config_entries/options/flow/${flow.flow_id}`,
+                {listening_modes: ["6", "151", "7", "1", "112", "101", "103"]});
+        }"""
+    )
+    page.keyboard.press("Escape")
+    more_info(page, "29_listening_modes_select", "select.pioneer_vsx_921_listening_mode")
+
+
+def zone2(page: Page) -> None:
+    """Switch zone 2 on in the options; screenshot both devices."""
+    options_step(page, "Zone 2")
+    shot(page, "30_options_zone2")
+    page.mouse.click(882, 403)  # "Control zone 2" toggle (1280x900 layout)
+    page.get_by_role("button", name="Submit").click()
+    page.wait_for_timeout(5000)
+    page.goto(f"{URL}/config/integrations/integration/pioneer_avr")
+    shot(page, "31_integration_page_zone2")
+    more_info(page, "32_zone2_player", "media_player.pioneer_vsx_921_zone_2")
+
+
+def now_playing(page: Page) -> None:
+    """Internet radio: the simulator scrolls a title; it should show in full."""
+    page.evaluate(
+        """async () => {
+            const hass = document.querySelector("home-assistant").hass;
+            await hass.callService("media_player", "turn_on",
+                {entity_id: "media_player.pioneer_vsx_921"});
+            await new Promise((r) => setTimeout(r, 3000));
+            await hass.callService("media_player", "select_source",
+                {entity_id: "media_player.pioneer_vsx_921", source: "INTERNET RADIO"});
+        }"""
+    )
+    page.wait_for_timeout(30000)  # one pass of the scrolling text
+    info = page.evaluate(
+        """() => {
+            const hass = document.querySelector("home-assistant").hass;
+            const player = hass.states["media_player.pioneer_vsx_921"];
+            return [hass.states["sensor.pioneer_vsx_921_display"].state, player.state,
+                    player.attributes.media_title];
+        }"""
+    )
+    print("now playing:", info)
+    more_info(page, "33_now_playing")
+
+
+def device_de(page: Page) -> None:
+    """Screenshot the German device page."""
+    device_page_de(page)
+    shot(page, "27_device_page_de")
+
+
+def mobile(page: Page) -> None:
+    """Screenshot the example dashboard at phone size."""
+    page.set_viewport_size({"width": 412, "height": 915})
+    page.goto(f"{URL}/receiver-test/0")
+    page.wait_for_timeout(4000)
+    shot(page, "34_dashboard_mobile")
+
+
 def device_page_de(page: Page) -> None:
     """Open the device page in the German UI."""
     page.set_viewport_size({"width": 1280, "height": 1600})
     page.goto(f"{URL}/config/integrations/integration/pioneer_avr")
-    page.get_by_text("1 Gerät").first.click()
+    page.get_by_text(re.compile(r"\d Ger(ä|ae)te?")).first.click()
+    page.wait_for_timeout(2000)
+    if "/config/devices/dashboard" in page.url:
+        page.get_by_text("Pioneer VSX-921", exact=True).first.click()  # 2 devices: a list
     page.get_by_text("Steuerelemente").or_(page.get_by_text("Steuerung")).first.wait_for(
         timeout=30000
     )
@@ -367,6 +470,12 @@ def main() -> None:
         "entities": entities,
         "options_names": options_names,
         "dashboard": dashboard,
+        "german": german,
+        "listening_modes": listening_modes,
+        "zone2": zone2,
+        "now_playing": now_playing,
+        "mobile": mobile,
+        "device_de": device_de,
     }
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()

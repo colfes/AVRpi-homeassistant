@@ -54,19 +54,23 @@
       "init": {
         "title": "Optionen",
         "menu_options": {
-          "general": "Maximale Lautstärke und Eingänge",
+          "general": "Lautstärkegrenze, Lautstärkeschritt und Eingänge",
+          "listening_modes": "Angebotene Hörmodi",
           "mcacc": "Namen der MCACC-Speicher",
-          "tuner": "Namen der Radio-Speicherplätze"
+          "tuner": "Namen der Radio-Speicherplätze",
+          "zone2": "Zone 2"
         }
       },
       "general": {
-        "title": "Maximale Lautstärke und Eingänge",
+        "title": "Lautstärkegrenze, Lautstärkeschritt und Eingänge",
         "data": {
           "max_volume_db": "Maximale Lautstärke",
+          "volume_step_db": "Lautstärkeschritt",
           "hidden_sources": "Ausgeblendete Eingänge"
         },
         "data_description": {
           "max_volume_db": "Home Assistant stellt nie eine höhere Lautstärke ein. 100 % am Lautstärkeregler entsprechen diesem Wert.",
+          "volume_step_db": "Um wie viel sich die Lautstärke pro Druck auf Lautstärke lauter/leiser ändert (Tasten und Mediaplayer).",
           "hidden_sources": "Diese Eingänge erscheinen nicht in den Eingangslisten (Automationen können sie weiterhin wählen). Nur sichtbar, solange der Receiver verbunden ist."
         }
       },
@@ -88,12 +92,31 @@
         "data": {
           "tuner_presets": "Speicherplätze"
         }
+      },
+      "listening_modes": {
+        "title": "Angebotene Hörmodi",
+        "description": "Wähle die Hörmodi, die in den Listen erscheinen. Nicht jeder Receiver hat jeden Modus, und ein Modus wird nur angeboten, solange er zum Eingangssignal passt (Stereo oder Mehrkanal). Automationen wählen Modi über diese Namen.",
+        "data": {
+          "listening_modes": "Hörmodi"
+        }
+      },
+      "zone2": {
+        "title": "Zone 2",
+        "description": "Zone 2 steuern (Lautsprecher in einem anderen Raum an den Zone-2-Ausgängen des Receivers). Sie erscheint als Untergerät des Receivers, „Zone 2“, das einem anderen Bereich zugeordnet werden kann.",
+        "data": {
+          "zone2": "Zone 2 steuern",
+          "zone2_max_volume_db": "Lautstärkegrenze für Zone 2"
+        },
+        "data_description": {
+          "zone2_max_volume_db": "Home Assistant stellt in Zone 2 nie eine höhere Lautstärke ein. Zone 2 hat eine eigene Skala (bis 0 dB)."
+        }
       }
     },
     "error": {
       "no_mcacc_names": "Bitte mindestens einen Speicher benennen.",
       "duplicate_names": "Jeder Name darf nur einmal vorkommen.",
-      "invalid_preset_line": "Diese Zeile hat nicht die Form `A1 = Name`: {line}"
+      "invalid_preset_line": "Diese Zeile hat nicht die Form `A1 = Name`: {line}",
+      "no_listening_modes": "Wähle mindestens einen Hörmodus."
     }
   },
   "entity": {
@@ -119,6 +142,17 @@
           "auto": "Automatisch",
           "mid": "Mittel",
           "max": "Maximal"
+        }
+      },
+      "dialog_enhancement": {
+        "name": "Dialoganhebung",
+        "state": {
+          "off": "Aus",
+          "flat": "Neutral",
+          "up_1": "+1",
+          "up_2": "+2",
+          "up_3": "+3",
+          "up_4": "+4"
         }
       },
       "speakers": {
@@ -156,6 +190,19 @@
       "tone": {
         "name": "Klangregelung"
       }
+    },
+    "button": {
+      "volume_up": {
+        "name": "Lautstärke lauter"
+      },
+      "volume_down": {
+        "name": "Lautstärke leiser"
+      }
+    },
+    "sensor": {
+      "display": {
+        "name": "Anzeige"
+      }
     }
   },
   "exceptions": {
@@ -176,6 +223,12 @@
     },
     "not_supported": {
       "message": "Dieser Receiver unterstützt diese Einstellung nicht."
+    },
+    "media_control_unavailable": {
+      "message": "Der aktuelle Eingang lässt sich so nicht steuern: {error}"
+    },
+    "zone2_off": {
+      "message": "Zone 2 ist im Standby. Bitte zuerst einschalten."
     }
   }
 }

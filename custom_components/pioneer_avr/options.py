@@ -1,6 +1,9 @@
-"""User-chosen names for MCACC memories and tuner presets.
+"""Reading the options: receiver settings and user-chosen names.
 
-Both live in ``entry.options``:
+``receiver_settings`` turns ``entry.options`` into the keyword arguments of
+``PioneerReceiver`` (missing options get their defaults).
+
+The names of MCACC memories and tuner presets also live in ``entry.options``:
 
 * ``mcacc_names``: ``{"1": "Movie", "3": "Night"}``. Only named memories
   are offered. Missing option: all six, as ``M1`` .. ``M6``.
@@ -17,8 +20,20 @@ import re
 from collections.abc import Mapping
 from typing import Any, Final
 
-from .const import CONF_MCACC_NAMES, CONF_TUNER_PRESETS
+from .const import (
+    CONF_HIDDEN_SOURCES,
+    CONF_LISTENING_MODES,
+    CONF_MAX_VOLUME_DB,
+    CONF_MCACC_NAMES,
+    CONF_TUNER_PRESETS,
+    CONF_VOLUME_STEP_DB,
+    CONF_ZONE2,
+    CONF_ZONE2_MAX_VOLUME_DB,
+    DEFAULT_MAX_VOLUME_DB,
+    LISTENING_MODES,
+)
 from .features import MCACC_MEMORY, TUNER_PRESETS
+from .volume import DEFAULT_STEP_DB
 
 DEFAULT_MCACC_NAMES: Final[dict[str, str]] = {
     str(memory): f"M{memory}" for memory in MCACC_MEMORY.values
@@ -34,6 +49,33 @@ class InvalidPresetLine(ValueError):
         """Remember the offending line for the error message."""
         super().__init__(line)
         self.line = line
+
+
+def receiver_settings(options: Mapping[str, Any]) -> dict[str, Any]:
+    """Keyword arguments for ``PioneerReceiver`` and its ``update_options``."""
+    return {
+        "max_volume_db": float(options.get(CONF_MAX_VOLUME_DB, DEFAULT_MAX_VOLUME_DB)),
+        "hidden_sources": list(options.get(CONF_HIDDEN_SOURCES, [])),
+        "volume_step_db": float(options.get(CONF_VOLUME_STEP_DB, DEFAULT_STEP_DB)),
+        "listening_modes": listening_modes(options),
+        "zone2_max_volume_db": float(options.get(CONF_ZONE2_MAX_VOLUME_DB, DEFAULT_MAX_VOLUME_DB)),
+    }
+
+
+def zone2_enabled(options: Mapping[str, Any]) -> bool:
+    """Tell whether zone 2 is to be controlled (off unless chosen)."""
+    return bool(options.get(CONF_ZONE2, False))
+
+
+def listening_modes(options: Mapping[str, Any]) -> list[int]:
+    """Ids of the listening modes to offer, in display order.
+
+    The default modes come first in their usual order, then the others by id.
+    """
+    chosen = {int(mode) for mode in options.get(CONF_LISTENING_MODES) or LISTENING_MODES}
+    return [mode for mode in LISTENING_MODES if mode in chosen] + sorted(
+        chosen - LISTENING_MODES.keys()
+    )
 
 
 def mcacc_names(options: Mapping[str, Any]) -> dict[int, str]:

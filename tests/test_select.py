@@ -48,7 +48,8 @@ async def test_states(hass: HomeAssistant, entity_registry: er.EntityRegistry) -
     assert _state(hass, "listening_mode") == "Auto Surround"
     assert _state(hass, "mcacc_memory") == "M1"
     assert _options(hass, "mcacc_memory") == ["M1", "M2", "M3", "M4", "M5", "M6"]
-    assert _state(hass, "speakers") == "a"
+    assert _state(hass, "dialog_enhancement") == "off"
+    assert _options(hass, "dialog_enhancement") == ["off", "flat", "up_1", "up_2", "up_3", "up_4"]
     assert _state(hass, "sleep_timer") == "off"
     assert _state(hass, "dynamic_range_compression") == "off"
     assert _state(hass, "radio_preset") == STATE_UNKNOWN  # not on the tuner
@@ -56,6 +57,9 @@ async def test_states(hass: HomeAssistant, entity_registry: er.EntityRegistry) -
     dimmer = entity_registry.async_get(PREFIX + "display_brightness")
     assert dimmer.disabled_by is er.RegistryEntryDisabler.INTEGRATION
     assert dimmer.entity_category == "config"
+    # Only for a second pair of speakers: hidden in a one-zone setup.
+    speakers = entity_registry.async_get(PREFIX + "speakers")
+    assert speakers.disabled_by is er.RegistryEntryDisabler.INTEGRATION
 
 
 @pytest.mark.usefixtures("setup_integration")
@@ -63,16 +67,16 @@ async def test_select_options(hass: HomeAssistant, simulator: PioneerSimulator) 
     await _select(hass, "input", "DVD")
     await _select(hass, "listening_mode", "Stereo")
     await _select(hass, "mcacc_memory", "M3")
-    await _select(hass, "speakers", "a_b")
+    await _select(hass, "dialog_enhancement", "up_2")
     await _select(hass, "sleep_timer", "90_min")
     await _select(hass, "dynamic_range_compression", "max")
     await wait_for(hass, lambda: _state(hass, "dynamic_range_compression") == "max")
     state = simulator.state
     assert (state.input_id, state.listening_mode) == ("04", "0001")
-    assert (state.mcacc_memory, state.speaker_mode, state.sleep_minutes) == (3, 3, 90)
+    assert (state.mcacc_memory, state.dialog_enhancement, state.sleep_minutes) == (3, 3, 90)
     assert state.dynamic_range == 3
     assert _state(hass, "mcacc_memory") == "M3"
-    assert _state(hass, "speakers") == "a_b"
+    assert _state(hass, "dialog_enhancement") == "up_2"
     assert _state(hass, "sleep_timer") == "90_min"
 
 
@@ -111,7 +115,7 @@ async def test_standby(hass: HomeAssistant, simulator: PioneerSimulator) -> None
     await front_panel(simulator, "PF")
     await wait_for(hass, lambda: _state(hass, "mcacc_memory") == STATE_UNKNOWN)
     assert _state(hass, "input") == STATE_UNKNOWN
-    assert _state(hass, "speakers") == STATE_UNKNOWN
+    assert _state(hass, "dialog_enhancement") == STATE_UNKNOWN
     with pytest.raises(ServiceValidationError) as err:
         await _select(hass, "mcacc_memory", "M2")
     assert err.value.translation_key == "receiver_off"
@@ -135,9 +139,9 @@ async def test_set_rejected_as_unsupported(
     setup_integration: MockConfigEntry,
     simulator: PioneerSimulator,
 ) -> None:
-    simulator.state.unsupported = {"SPK"}
+    simulator.state.unsupported = {"ATH"}
     with pytest.raises(ServiceValidationError) as err:
-        await _select(hass, "speakers", "b")
+        await _select(hass, "dialog_enhancement", "up_1")
     assert err.value.translation_key == "not_supported"
     await hass.async_block_till_done()
-    assert _state(hass, "speakers") == STATE_UNAVAILABLE
+    assert _state(hass, "dialog_enhancement") == STATE_UNAVAILABLE

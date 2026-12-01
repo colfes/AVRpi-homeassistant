@@ -2,8 +2,8 @@
 
 Each ``Setting`` names the aiopioneer property that holds the value and the
 aiopioneer commands that query and set it. ``PioneerReceiver`` reads and
-writes settings only through this table, so adding one (for example dialog
-enhancement) is a new entry here plus an entity description.
+writes settings only through this table, so adding one is a new entry here
+plus an entity description.
 
 Values are aiopioneer's own (e.g. ``"A+B"`` for both speaker sets); the
 entities map them to translated options.
@@ -71,6 +71,14 @@ DYNAMIC_RANGE: Final = Setting(
     "query_dsp_dynamic_range",
     ("off", "auto", "mid", "max"),
 )
+DIALOG_ENHANCEMENT: Final = Setting(
+    "dialog_enhancement",
+    "dsp",
+    "dialog_enhancement",
+    "set_dsp_dialog_enhancement",
+    "query_dsp_dialog_enhancement",
+    ("off", "flat", "+1", "+2", "+3", "+4"),
+)
 TONE: Final = Setting(
     "tone",
     "tone",
@@ -83,7 +91,15 @@ TONE: Final = Setting(
 
 SETTINGS: Final[dict[str, Setting]] = {
     setting.key: setting
-    for setting in (MCACC_MEMORY, SPEAKERS, DIMMER, SLEEP_TIMER, DYNAMIC_RANGE, TONE)
+    for setting in (
+        MCACC_MEMORY,
+        SPEAKERS,
+        DIMMER,
+        SLEEP_TIMER,
+        DYNAMIC_RANGE,
+        DIALOG_ENHANCEMENT,
+        TONE,
+    )
 }
 
 #: Receiver replies meaning "this model does not have that command".
@@ -91,6 +107,11 @@ UNSUPPORTED_RESPONSES: Final = frozenset({"E03", "E04"})
 
 #: Tuner input id (aiopioneer ``SOURCE_TUNER``).
 TUNER_SOURCE_ID: Final = 2
+
+#: Media controls offered, in aiopioneer's names; which ones work depends on
+#: the input (network, USB/iPod, Bluetooth adapter: all; tuner: next and
+#: previous preset).
+MEDIA_ACTIONS: Final = ("play", "pause", "stop", "next", "previous")
 
 #: Tuner presets as the receiver numbers them: classes A-G, 1-9 each.
 TUNER_PRESETS: Final[tuple[str, ...]] = tuple(

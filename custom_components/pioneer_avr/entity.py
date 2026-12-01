@@ -3,17 +3,21 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable
+from typing import cast
 
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
-from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC, DeviceInfo
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.device_registry import ChildDeviceInfo, DeviceInfo
 from homeassistant.helpers.entity import Entity
 
-from . import PioneerConfigEntry
-from .const import DOMAIN, MANUFACTURER
+from . import PioneerConfigEntry, device_id, receiver_device_info
+from .const import DOMAIN
 from .receiver import (
     InvalidVolumeError,
+    MediaControlUnavailableError,
     NotSupportedError,
     PioneerReceiver,
+    PioneerZone,
     ReceiverCommandError,
     ReceiverOffError,
     VolumeAboveCeilingError,
@@ -25,29 +29,52 @@ _VALIDATION_ERRORS: dict[type[ReceiverCommandError], str] = {
     ReceiverOffError: "receiver_off",
     InvalidVolumeError: "invalid_volume",
     NotSupportedError: "not_supported",
+    MediaControlUnavailableError: "media_control_unavailable",
 }
 
 
 class PioneerEntity(Entity):
-    """An entity of the receiver's main zone, updated by push."""
+    """An entity of the receiver (main zone) or of zone 2, updated by push.
+
+    ``self.zone`` is the zone the entity controls: the receiver itself (main
+    zone) or ``receiver.zone2``, whose entities belong to a child device of
+    the receiver.
+    """
 
     _attr_has_entity_name = True
     _attr_should_poll = False
 
-    def __init__(self, entry: PioneerConfigEntry, key: str | None) -> None:
-        """Attach the entity to the receiver device of ``entry``."""
+    def __init__(self, entry: PioneerConfigEntry, key: str | None, *, zone2: bool = False) -> None:
+        """Attach the entity to the receiver (or zone 2) device of ``entry``."""
         receiver = entry.runtime_data
         self.receiver: PioneerReceiver = receiver
-        # The MAC (if reported) survives re-adding the receiver; else the entry.
-        base_id = entry.unique_id or entry.entry_id
-        self._attr_unique_id = base_id if key is None else f"{base_id}_{key}"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, base_id)},
-            connections={(CONNECTION_NETWORK_MAC, receiver.mac)} if receiver.mac else set(),
-            manufacturer=MANUFACTURER,
-            model=receiver.model,
-            name=entry.title,
-            sw_version=receiver.firmware,
+        zone = receiver.zone2 if zone2 else receiver
+        assert zone is not None
+        self.zone: PioneerZone = zone
+        self._entry = entry
+        self._zone2 = zone2
+        own_id = device_id(entry, zone2=zone2)
+        self._attr_unique_id = own_id if key is None else f"{own_id}_{key}"
+        if not zone2:
+            self._attr_device_info = receiver_device_info(entry, receiver)
+
+    @property
+    def device_info(self) -> DeviceInfo | None:
+        """The receiver's device, or the zone 2 child device of it."""
+        if not self._zone2:
+            return self._attr_device_info
+        registry = dr.async_get(self.hass)
+        parent = registry.async_get_device_by_identifier(
+            (DOMAIN, device_id(self._entry)), self._entry.entry_id
+        )
+        assert parent is not None  # registered in async_setup_entry
+        return cast(
+            DeviceInfo,
+            ChildDeviceInfo(
+                identifiers={(DOMAIN, device_id(self._entry, zone2=True))},
+                name="Zone 2",  # shown with the receiver's name in front
+                parent_device_id=parent.id,
+            ),
         )
 
     async def async_added_to_hass(self) -> None:
@@ -57,15 +84,16 @@ class PioneerEntity(Entity):
     @property
     def available(self) -> bool:
         """Available while the receiver is connected."""
-        return self.receiver.available
+        return self.zone.available
 
-    @staticmethod
-    async def _command(command: Awaitable[None]) -> None:
+    async def _command(self, command: Awaitable[None]) -> None:
         """Run a receiver command, reporting failures to the caller."""
         try:
             await command
         except ReceiverCommandError as err:
             if key := _VALIDATION_ERRORS.get(type(err)):
+                if key == "receiver_off" and self.zone is not self.receiver:
+                    key = "zone2_off"
                 raise ServiceValidationError(
                     translation_domain=DOMAIN,
                     translation_key=key,

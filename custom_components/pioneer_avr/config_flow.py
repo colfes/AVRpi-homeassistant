@@ -1,10 +1,11 @@
 """Config flow: manual setup, SSDP discovery, reconfigure, options.
 
 The control port is detected automatically (23, then 8102) unless entered.
-The volume ceiling is asked for during setup and can be changed later in the
-options, together with the inputs to hide and the names of MCACC memories and
-tuner presets. All are stored in ``entry.options`` and applied by
-``__init__._async_options_updated`` without reconnecting.
+Setup asks only for the address and the volume ceiling. Everything else has
+a default and is in the options: the ceiling, inputs to hide and volume step;
+the listening modes to offer; names of MCACC memories and tuner presets; and
+zone 2 (shown only if the receiver has one). All are stored in
+``entry.options`` and applied by ``__init__._async_options_updated``.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 import voluptuous as vol
+from aiopioneer.const import LISTENING_MODES as LIBRARY_LISTENING_MODES
 from homeassistant.config_entries import (
     ConfigEntry,
     ConfigEntryState,
@@ -25,6 +27,7 @@ from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import callback
 from homeassistant.helpers.device_registry import format_mac
 from homeassistant.helpers.selector import (
+    BooleanSelector,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
@@ -39,16 +42,28 @@ from homeassistant.helpers.service_info.ssdp import SsdpServiceInfo
 
 from .const import (
     CONF_HIDDEN_SOURCES,
+    CONF_LISTENING_MODES,
     CONF_MAX_VOLUME_DB,
     CONF_MCACC_NAMES,
     CONF_TUNER_PRESETS,
+    CONF_VOLUME_STEP_DB,
+    CONF_ZONE2,
+    CONF_ZONE2_MAX_VOLUME_DB,
     DEFAULT_MAX_VOLUME_DB,
     DOMAIN,
+    LISTENING_MODE_NAMES,
 )
 from .features import MCACC_MEMORY
-from .options import InvalidPresetLine, format_tuner_presets, mcacc_names, parse_tuner_presets
-from .receiver import CannotConnect, ReceiverInfo, probe
-from .volume import DB_MAX, DB_MIN, DB_STEP
+from .options import (
+    InvalidPresetLine,
+    format_tuner_presets,
+    listening_modes,
+    mcacc_names,
+    parse_tuner_presets,
+    zone2_enabled,
+)
+from .receiver import CannotConnect, PioneerReceiver, ReceiverInfo, probe
+from .volume import DB_MAX, DB_MIN, DB_STEP, DEFAULT_STEP_DB, ZONE
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -59,6 +74,20 @@ CEILING_SELECTOR = NumberSelector(
         step=DB_STEP,
         unit_of_measurement="dB",
         mode=NumberSelectorMode.BOX,
+    )
+)
+ZONE2_CEILING_SELECTOR = NumberSelector(
+    NumberSelectorConfig(
+        min=ZONE.db_min,
+        max=ZONE.db_max,
+        step=ZONE.db_step,
+        unit_of_measurement="dB",
+        mode=NumberSelectorMode.BOX,
+    )
+)
+STEP_SELECTOR = NumberSelector(
+    NumberSelectorConfig(
+        min=0.5, max=5, step=0.5, unit_of_measurement="dB", mode=NumberSelectorMode.SLIDER
     )
 )
 PORT_SELECTOR = NumberSelector(
@@ -198,35 +227,62 @@ class PioneerConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class PioneerOptionsFlow(OptionsFlow):
-    """Options, as a menu of three forms.
+    """Options, as a menu of forms.
 
-    * general: the volume ceiling and the inputs to hide. The input list comes
-      from the connected receiver; while it is not connected only the ceiling
-      can be changed (hidden inputs are kept).
+    * general: the volume ceiling, the volume step and the inputs to hide.
+      The input list comes from the connected receiver; while it is not
+      connected the inputs cannot be changed (hidden inputs are kept).
+    * listening_modes: which listening modes to offer.
     * mcacc: names of the MCACC memories (empty = not offered).
     * tuner: names of the tuner presets, one ``A1 = Name`` per line.
+    * zone2: control zone 2 and its ceiling. Only offered if the receiver
+      has a zone 2 (or it is switched on already), so single-zone setups
+      never see it.
     """
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Choose what to change."""
-        return self.async_show_menu(step_id="init", menu_options=["general", "mcacc", "tuner"])
+        menu = ["general", "listening_modes", "mcacc", "tuner"]
+        if self._has_zone2() or zone2_enabled(self.config_entry.options):
+            menu.append("zone2")
+        return self.async_show_menu(step_id="init", menu_options=menu)
+
+    def _receiver(self) -> PioneerReceiver | None:
+        """Return the connected receiver, or None."""
+        if self.config_entry.state is ConfigEntryState.LOADED:
+            return self.config_entry.runtime_data
+        return None
+
+    def _has_zone2(self) -> bool:
+        receiver = self._receiver()
+        return bool(receiver and receiver.has_zone2)
 
     async def async_step_general(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Change the ceiling and, if connected, the inputs to hide."""
+        """Change the ceiling, the volume step and, if connected, the inputs to hide."""
         options = self.config_entry.options
         hidden = list(options.get(CONF_HIDDEN_SOURCES, []))
         if user_input is not None:
             return self._save(
                 {
                     CONF_MAX_VOLUME_DB: float(user_input[CONF_MAX_VOLUME_DB]),
+                    CONF_VOLUME_STEP_DB: float(
+                        user_input.get(CONF_VOLUME_STEP_DB, DEFAULT_STEP_DB)
+                    ),
                     CONF_HIDDEN_SOURCES: user_input.get(CONF_HIDDEN_SOURCES, hidden),
                 }
             )
-        schema = _ceiling_schema(options.get(CONF_MAX_VOLUME_DB, DEFAULT_MAX_VOLUME_DB))
-        if self.config_entry.state is ConfigEntryState.LOADED:
-            sources = self.config_entry.runtime_data.all_sources
+        schema = _ceiling_schema(options.get(CONF_MAX_VOLUME_DB, DEFAULT_MAX_VOLUME_DB)).extend(
+            {
+                vol.Required(
+                    CONF_VOLUME_STEP_DB,
+                    default=options.get(CONF_VOLUME_STEP_DB, DEFAULT_STEP_DB),
+                ): STEP_SELECTOR
+            }
+        )
+        if receiver := self._receiver():
+            sources = receiver.all_sources
             schema = schema.extend(
                 {
                     vol.Optional(
@@ -244,6 +300,65 @@ class PioneerOptionsFlow(OptionsFlow):
                 }
             )
         return self.async_show_form(step_id="general", data_schema=schema)
+
+    async def async_step_listening_modes(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Choose the listening modes to offer."""
+        errors: dict[str, str] = {}
+        chosen = [str(mode) for mode in listening_modes(self.config_entry.options)]
+        if user_input is not None:
+            chosen = list(user_input.get(CONF_LISTENING_MODES, []))
+            if chosen:
+                return self._save({CONF_LISTENING_MODES: chosen})
+            errors["base"] = "no_listening_modes"
+        receiver = self._receiver()
+        if receiver and receiver.all_listening_modes:
+            names = receiver.all_listening_modes
+        else:
+            names = {
+                mode: LISTENING_MODE_NAMES.get(mode, details[0])
+                for mode, details in sorted(LIBRARY_LISTENING_MODES.items())
+            }
+        # The chosen modes first (in the order offered), then the rest by name.
+        order = [int(mode) for mode in chosen if int(mode) in names] + sorted(
+            (mode for mode in names if str(mode) not in chosen), key=lambda mode: names[mode]
+        )
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_LISTENING_MODES, default=chosen): SelectSelector(
+                    SelectSelectorConfig(
+                        options=[
+                            SelectOptionDict(value=str(mode), label=names[mode]) for mode in order
+                        ],
+                        multiple=True,
+                        mode=SelectSelectorMode.DROPDOWN,
+                    )
+                )
+            }
+        )
+        return self.async_show_form(step_id="listening_modes", data_schema=schema, errors=errors)
+
+    async def async_step_zone2(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Switch zone 2 on or off and set its ceiling."""
+        options = self.config_entry.options
+        if user_input is not None:
+            return self._save(
+                {
+                    CONF_ZONE2: bool(user_input.get(CONF_ZONE2, False)),
+                    CONF_ZONE2_MAX_VOLUME_DB: float(user_input[CONF_ZONE2_MAX_VOLUME_DB]),
+                }
+            )
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_ZONE2, default=zone2_enabled(options)): BooleanSelector(),
+                vol.Required(
+                    CONF_ZONE2_MAX_VOLUME_DB,
+                    default=options.get(CONF_ZONE2_MAX_VOLUME_DB, DEFAULT_MAX_VOLUME_DB),
+                ): ZONE2_CEILING_SELECTOR,
+            }
+        )
+        return self.async_show_form(step_id="zone2", data_schema=schema)
 
     async def async_step_mcacc(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Names of the MCACC memories."""

@@ -1,4 +1,4 @@
-"""Select entities: input, listening mode, MCACC memory, speakers, and more.
+"""Select entities: input, listening mode, MCACC memory, sound settings, and more.
 
 Input and listening mode repeat what the media player offers, as entities of
 their own: dashboards (tile card) and automation triggers can use them
@@ -24,6 +24,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from . import PioneerConfigEntry
 from .entity import PioneerEntity
 from .features import (
+    DIALOG_ENHANCEMENT,
     DIMMER,
     DYNAMIC_RANGE,
     MCACC_MEMORY,
@@ -127,8 +128,21 @@ SELECTS: tuple[PioneerSelectDescription, ...] = (
         {"off": "off", "auto": "auto", "mid": "mid", "max": "max"},
     ),
     _setting_select(
+        DIALOG_ENHANCEMENT,
+        {
+            "off": "off",
+            "flat": "flat",
+            "up_1": "+1",
+            "up_2": "+2",
+            "up_3": "+3",
+            "up_4": "+4",
+        },
+    ),
+    _setting_select(
         SPEAKERS,
         {"off": "off", "a": "A", "b": "B", "a_b": "A+B"},
+        # Only for a second pair of speakers (speaker B); "off" silences all.
+        entity_registry_enabled_default=False,
     ),
     _setting_select(
         SLEEP_TIMER,
@@ -169,7 +183,6 @@ class PioneerSelect(PioneerEntity, SelectEntity):
         """Create the entity."""
         super().__init__(entry, key=description.key)
         self.entity_description = description
-        self._entry = entry
 
     @property
     def available(self) -> bool:
