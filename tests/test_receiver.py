@@ -6,6 +6,7 @@ from collections.abc import AsyncGenerator
 from unittest.mock import patch
 
 import pytest
+from aiopioneer.params import PARAM_DEFAULTS, PARAM_ENABLED_LISTENING_MODES
 from homeassistant.core import HomeAssistant
 
 from custom_components.pioneer_avr import receiver as receiver_module
@@ -265,6 +266,29 @@ async def test_step_only_model_never_passes_ceiling(
     finally:
         await rec.shutdown()
         await sim.stop()
+
+
+async def test_model_defaults_stay_with_their_receiver(
+    hass: HomeAssistant, socket_enabled: None
+) -> None:
+    """aiopioneer merges model defaults into a shared dict; they must not leak."""
+    step_only_sim, normal_sim = PioneerSimulator(), PioneerSimulator()
+    step_only_sim.state.model = "VSX-S510"
+    receivers = []
+    try:
+        for sim in (step_only_sim, normal_sim):
+            await sim.start(HOST)
+            receivers.append(rec := PioneerReceiver(HOST, sim.port, max_volume_db=CEILING_DB))
+            await rec.connect()
+        assert [rec.step_only for rec in receivers] == [True, False]
+        assert PARAM_DEFAULTS == receiver_module._SHIPPED_PARAM_DEFAULTS
+        receivers[0]._avr.params.set_user_param(PARAM_ENABLED_LISTENING_MODES, [1])
+        assert receivers[0].step_only  # still its own model defaults after a rebuild
+    finally:
+        for rec in receivers:
+            await rec.shutdown()
+        await step_only_sim.stop()
+        await normal_sim.stop()
 
 
 async def test_shutdown_during_refresh_logs_no_error(

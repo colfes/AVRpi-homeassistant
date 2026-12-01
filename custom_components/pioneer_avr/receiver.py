@@ -38,6 +38,7 @@ No Home Assistant imports, so this can be tested and used on its own.
 from __future__ import annotations
 
 import asyncio
+import copy
 import logging
 import math
 from collections.abc import Callable, Collection
@@ -48,6 +49,7 @@ from aiopioneer import PioneerAVR
 from aiopioneer.const import MEDIA_CONTROL_COMMANDS, Zone
 from aiopioneer.exceptions import AVRCommandResponseError, AVRError
 from aiopioneer.params import (
+    PARAM_DEFAULTS,
     PARAM_ENABLED_FUNCTIONS,
     PARAM_ENABLED_LISTENING_MODES,
     PARAM_MAX_VOLUME,
@@ -101,6 +103,31 @@ POWER_ON_SETTLE = 3.0
 QUERY_DISPLAY = "query_display_information"
 
 Listener = Callable[[], None]
+
+#: aiopioneer's parameter defaults as shipped. aiopioneer 0.11 merges a
+#: model's own defaults into the shared ``PARAM_DEFAULTS`` dict, so they would
+#: leak into every receiver connected later in the same process (a VSX-921
+#: would become "step only" after a VSX-S510 had connected). ``_new_avr``
+#: keeps each receiver's model defaults to itself and restores the shared dict.
+_SHIPPED_PARAM_DEFAULTS = copy.deepcopy(PARAM_DEFAULTS)
+
+
+def _new_avr(host: str, port: int, params: dict[str, Any]) -> PioneerAVR:
+    """Create a ``PioneerAVR`` whose model defaults stay its own."""
+    avr = PioneerAVR(host, port, params=params)
+    avr_params = avr.params
+    apply_model_defaults = avr_params.set_default_params_model
+
+    def set_default_params_model(model: str) -> None:
+        try:
+            apply_model_defaults(model)  # merges into the shared dict ...
+        finally:  # ... so keep a copy for this receiver and restore that dict
+            avr_params._default_params = copy.deepcopy(avr_params._default_params)
+            PARAM_DEFAULTS.clear()
+            PARAM_DEFAULTS.update(copy.deepcopy(_SHIPPED_PARAM_DEFAULTS))
+
+    avr_params.set_default_params_model = set_default_params_model
+    return avr
 
 
 class CannotConnect(Exception):
@@ -161,7 +188,7 @@ async def probe(host: str, port: int | None = None) -> ReceiverInfo:
         raise CannotConnect("No host given")
     errors = []
     for candidate in [port] if port else CANDIDATE_PORTS:
-        avr = PioneerAVR(host, candidate, params={PARAM_ENABLED_FUNCTIONS: ENABLED_FUNCTIONS})
+        avr = _new_avr(host, candidate, {PARAM_ENABLED_FUNCTIONS: ENABLED_FUNCTIONS})
         try:
             await avr.connect(reconnect=False)
             await avr.query_device_info()
@@ -413,10 +440,10 @@ class PioneerReceiver(PioneerZone):
         self._display = DisplayText()
         self._paused = False
         self._last_source_id: int | None = None
-        avr = PioneerAVR(
+        avr = _new_avr(
             host,
             port,
-            params={
+            {
                 PARAM_ENABLED_FUNCTIONS: ENABLED_FUNCTIONS,
                 PARAM_ENABLED_LISTENING_MODES: self._listening_modes,
                 # Second guards, see module doc.
