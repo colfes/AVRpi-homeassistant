@@ -108,6 +108,46 @@ UNSUPPORTED_RESPONSES: Final = frozenset({"E03", "E04"})
 #: Tuner input id (aiopioneer ``SOURCE_TUNER``).
 TUNER_SOURCE_ID: Final = 2
 
+#: Keys of the receiver's remote control for its on-screen menus (shown on
+#: the TV and, in part, on the front display): our name -> aiopioneer command.
+#: Sent as is; the receiver does not answer them.
+REMOTE_KEYS: Final[dict[str, str]] = {
+    "up": "amp_cursor_up",
+    "down": "amp_cursor_down",
+    "left": "amp_cursor_left",
+    "right": "amp_cursor_right",
+    "ok": "amp_cursor_enter",
+    "back": "amp_cursor_return",
+    "home_menu": "amp_home_menu",  # setup menu: MCACC, speaker setup, inputs, network
+    "status": "amp_status_display",  # shows input, mode and signal on the front display
+    "exit": "amp_key_off",  # leave the menus
+    "audio_settings": "amp_audio_parameter",  # quick menu: MCACC, EQ, dialog, DRC, ...
+    "video_settings": "amp_video_parameter",
+    "hdmi_settings": "amp_output_parameter",
+    "channel_levels": "amp_channel_select",  # adjust single speaker levels
+}
+#: Other names accepted for the same keys.
+REMOTE_KEY_ALIASES: Final[dict[str, str]] = {
+    "enter": "ok",
+    "select": "ok",
+    "return": "back",
+    "menu": "home_menu",
+    "home": "home_menu",
+    "info": "status",
+}
+
+
+def remote_key(key: str) -> str | None:
+    """Return the ``REMOTE_KEYS`` name for ``key`` (any case, aliases too), else None."""
+    name = REMOTE_KEY_ALIASES.get(key.lower(), key.lower())
+    return name if name in REMOTE_KEYS else None
+
+
+def is_remote_key(key: str) -> bool:
+    """Tell whether ``key`` names a remote key."""
+    return remote_key(key) is not None
+
+
 #: Media controls offered, in aiopioneer's names; which ones work depends on
 #: the input (network, USB/iPod, Bluetooth adapter: all; tuner: next and
 #: previous preset).

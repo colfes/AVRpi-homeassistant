@@ -23,6 +23,8 @@ busy, and decoding. This module adds what the entities need on top of it:
   as unsupported;
 * media controls (play, pause, next, ...) for network, USB and Bluetooth
   inputs and the tuner, and the front-panel text (``display.py``);
+* the remote-control keys of the receiver's on-screen menus (cursor, OK,
+  home menu, settings menus; ``features.REMOTE_KEYS``);
 * the **volume ceiling**, per zone. Every volume write goes through
   ``PioneerZone.set_volume_raw``, which refuses values above the ceiling.
   Volume up/down are computed here as absolute values (the receiver's own
@@ -63,10 +65,12 @@ from .const import (
 from .display import DisplayText
 from .features import (
     MEDIA_ACTIONS,
+    REMOTE_KEYS,
     SETTINGS,
     TUNER_SOURCE_ID,
     UNSUPPORTED_RESPONSES,
     is_tuner_preset,
+    remote_key,
 )
 from .volume import DEFAULT_STEP_DB, VolumeScale
 
@@ -121,6 +125,15 @@ class VolumeAboveCeilingError(ReceiverCommandError):
 
 class NotSupportedError(ReceiverCommandError):
     """The receiver model lacks the requested setting."""
+
+
+class UnknownRemoteKeyError(ReceiverCommandError):
+    """A remote key that is not in ``features.REMOTE_KEYS``."""
+
+    def __init__(self, key: str) -> None:
+        """Remember the key for the error message."""
+        super().__init__(f"Unknown remote key {key!r}; known keys: {', '.join(REMOTE_KEYS)}")
+        self.key = key
 
 
 class MediaControlUnavailableError(ReceiverCommandError):
@@ -749,3 +762,10 @@ class PioneerReceiver(PioneerZone):
         elif action in ("play", "next", "previous"):
             self._paused = False
         self._notify()
+
+    async def send_key(self, key: str) -> None:
+        """Press a key of the receiver's remote (``features.REMOTE_KEYS`` or an alias)."""
+        if (name := remote_key(key)) is None:
+            raise UnknownRemoteKeyError(key)
+        self._require_on()
+        await self._run(self._avr.send_command(REMOTE_KEYS[name], wait_for_response=False))

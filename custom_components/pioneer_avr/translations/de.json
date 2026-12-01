@@ -120,9 +120,22 @@
     }
   },
   "entity": {
+    "button": {
+      "volume_up": {
+        "name": "Lautstärke lauter"
+      },
+      "volume_down": {
+        "name": "Lautstärke leiser"
+      }
+    },
     "number": {
       "volume_db": {
         "name": "Lautstärke"
+      }
+    },
+    "remote": {
+      "remote": {
+        "name": "Fernbedienung"
       }
     },
     "select": {
@@ -186,22 +199,14 @@
         "name": "Radio-Speicherplatz"
       }
     },
-    "switch": {
-      "tone": {
-        "name": "Klangregelung"
-      }
-    },
-    "button": {
-      "volume_up": {
-        "name": "Lautstärke lauter"
-      },
-      "volume_down": {
-        "name": "Lautstärke leiser"
-      }
-    },
     "sensor": {
       "display": {
         "name": "Anzeige"
+      }
+    },
+    "switch": {
+      "tone": {
+        "name": "Klangregelung"
       }
     }
   },
@@ -229,6 +234,12 @@
     },
     "zone2_off": {
       "message": "Zone 2 ist im Standby. Bitte zuerst einschalten."
+    },
+    "unknown_remote_key": {
+      "message": "Unbekannter Fernbedienungsbefehl: {error}"
+    },
+    "too_many_presses": {
+      "message": "Höchstens {max} Tastendrücke pro Aufruf."
     }
   }
 }

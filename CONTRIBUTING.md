@@ -18,6 +18,7 @@ custom_components/pioneer_avr/   the integration (this folder is what gets insta
   button.py        volume up / volume down (main zone, zone 2)
   number.py        volume in dB (main zone, zone 2)
   sensor.py        front-panel display text
+  remote.py        remote keys for the receiver's on-screen menus (remote.send_command)
   select.py        input, listening mode, MCACC, settings, radio preset (declarative descriptions)
   switch.py        tone control
   features.py      table of further settings: aiopioneer property + query/set commands
@@ -41,6 +42,7 @@ dev/             test runner image, local Home Assistant test instance, UI scree
 - fans updates out to listeners;
 - reads and writes the settings in `features.SETTINGS` and the tuner preset;
 - offers media controls for the current input and the display text (`display.DisplayText`);
+- presses remote keys for the on-screen menus (`send_key`, names in `features.REMOTE_KEYS`, sent as aiopioneer's `amp_cursor_*`/`amp_*_parameter` commands without waiting for a reply);
 - enforces the volume ceiling of each zone.
 
 Entities subscribe to those updates (`should_poll = False`) and call the receiver's methods; `PioneerEntity.zone` is the zone an entity controls. Zone 2 entities belong to a *child device* ("Zone 2") of the receiver's device, which `async_setup_entry` registers first.
@@ -95,7 +97,7 @@ dev/test-instance.sh down         # stop and delete everything
 
 The login is generated randomly and written to `dev/.credentials` (mode 600, git-ignored). Add the integration with host `receiver`.
 
-`dev/visual_check.py` drives the UI with Playwright and saves screenshots to `dev/screenshots/`. Steps are listed in its `main()`, e.g. `setup views power_on entities listening_modes now_playing zone2 options_names dashboard`. The `dashboard` step creates the README's example scripts and dashboard. The `german` step switches the instance to German; entity names turn German after a restart (`docker restart pioneer-avr-dev-homeassistant-1`), then `dashboard mobile device_de` take the German screenshots used in the README.
+`dev/visual_check.py` drives the UI with Playwright and saves screenshots to `dev/screenshots/`. Steps are listed in its `main()`, e.g. `setup views power_on entities listening_modes now_playing zone2 options_names dashboard`. The `dashboard` step creates the README's example scripts and dashboard. The `german` step switches the instance to German; entity names turn German after a restart (`docker restart pioneer-avr-dev-homeassistant-1`), then `dashboard mobile remote_pad device_de` take the German screenshots used in the README. The README's dashboard YAML is the `DASHBOARD` dict in `visual_check.py` with English labels; change both together.
 
 In the test instance the simulator runs with `--demo-scroll`: on network inputs it scrolls a track title through its display, like the real receiver, so the `now_playing` step checks the display reassembly end to end.
 
@@ -112,7 +114,7 @@ docker run --rm --network host -v "$PWD:/work" -w /work \
 - pushes every change to all clients;
 - can answer `E02` right after power-on, like real receivers do.
 
-It also knows the settings in `features.py`, tuner presets (also `TPI`/`TPD`), zone 2 (`AP`, `ZV`, `Z2M`, `ZS`; works while the main zone is in standby), media-control commands (recorded only) and the front display: `await simulator.show("text")` pushes a display frame. `SimulatedState.unsupported` makes codes answer `E04`, like a model without that feature. Extend it when adding features.
+It also knows the settings in `features.py`, tuner presets (also `TPI`/`TPD`), zone 2 (`AP`, `ZV`, `Z2M`, `ZS`; works while the main zone is in standby), media-control commands (recorded only), a small on-screen menu for the remote keys (`HM`, `CUP`/`CDN`, `CEN`, `CRT`, `KOF`; the shortcut keys show a title) and the front display: `await simulator.show("text")` pushes a display frame. `SimulatedState.unsupported` makes codes answer `E04`, like a model without that feature. Extend it when adding features.
 
 ## Adding a feature
 

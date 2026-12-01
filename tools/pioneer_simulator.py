@@ -26,6 +26,10 @@ fake receiver of the AVRpi project (https://github.com/domblb/avrpi,
   ``--demo-scroll`` (standalone), network inputs scroll a "now playing" text
   through the display, a frame every 0.4 s.
 * Media controls (``NW``, ``BT``, ``IP``) are recorded but have no effect.
+* Remote keys for the on-screen menus: ``HM`` opens a small home menu,
+  ``CUP``/``CDN`` move through it, ``CEN``/``CRT`` enter and leave an item,
+  ``KOF`` closes it; ``ATA``/``VPA``/``HPA``/``CLC``/``STS`` show a title.
+  All of it is visible on the front display (``FL``).
 
 Run standalone::
 
@@ -75,6 +79,18 @@ NETWORK_INPUTS = {"26", "38", "44", "45"}
 #: Text scrolled through the display by ``--demo-scroll``.
 DEMO_NOW_PLAYING = "Radio Paradise - Main Mix: Pink Floyd - Time"
 
+#: The simulated home menu (front-display text of each item).
+HOME_MENU = ["1.Auto MCACC", "2.Manual MCACC", "3.Data Mgmt", "4.System Setup", "5.Network Info"]
+
+#: Text shown by the remote's shortcut keys.
+MENU_KEY_TITLES = {
+    "ATA": "AUDIO PARAM",
+    "VPA": "VIDEO PARAM",
+    "HPA": "HDMI OUTPUT",
+    "CLC": "CH LEVEL",
+    "STS": "STATUS",
+}
+
 #: Listening modes the simulator accepts via ``SR``.
 VSX921_LISTENING_MODES = {
     "0001", "0005", "0006", "0007", "0008", "0009", "0010", "0011", "0012",
@@ -115,6 +131,7 @@ class SimulatedState:
     tuner_preset: str = "A01"
     dialog_enhancement: int = 0  # 0 off, 1 flat, 2..5 = +1..+4
     display: str | None = None  # front display; None = the input name
+    menu_item: int | None = None  # open home-menu item, None = menu closed
     unsupported: set[str] = field(default_factory=set)  # e.g. {"ATL"} -> E04
 
     @property
@@ -348,6 +365,8 @@ class PioneerSimulator:
         elif match := re.fullmatch(r"([0-5])ATH", command):
             s.dialog_enhancement = int(match[1])
             await self._broadcast(f"ATH{s.dialog_enhancement}")
+        elif command in ("HM", "CUP", "CDN", "CLE", "CRI", "CEN", "CRT", "KOF", *MENU_KEY_TITLES):
+            await self._menu_key(command)
         elif re.fullmatch(r"\d{2}(?:NW|BT|IP)", command):
             pass  # media controls: recorded in ``received`` only
         elif command in ("TPI", "TPD"):
@@ -366,6 +385,30 @@ class PioneerSimulator:
             await self._broadcast(f"PR{s.tuner_preset}", f"FR{s.tuner_frequency}")
         else:
             await self._reply(writer, "E04")
+
+    async def _menu_key(self, command: str) -> None:
+        """React to a remote key of the on-screen menus (no reply, like the receiver)."""
+        s = self.state
+        if command == "HM":
+            s.menu_item = 0
+        elif command in MENU_KEY_TITLES:
+            s.menu_item = None
+            await self.show(MENU_KEY_TITLES[command])
+            return
+        elif command == "KOF" or (command == "CRT" and s.menu_item is None):
+            s.menu_item = None
+            s.display = None
+            await self._broadcast(_hex_display(self.display_frame))
+            return
+        elif s.menu_item is None:
+            return  # cursor keys do nothing outside the menu
+        elif command in ("CUP", "CDN"):
+            step = 1 if command == "CDN" else -1
+            s.menu_item = (s.menu_item + step) % len(HOME_MENU)
+        elif command == "CEN":
+            await self.show("> " + HOME_MENU[s.menu_item][2:])
+            return
+        await self.show(HOME_MENU[s.menu_item])
 
     async def _handle_zone2(self, command: str, writer: asyncio.StreamWriter) -> bool:
         """Carry out a zone 2 command; False if ``command`` is not one."""

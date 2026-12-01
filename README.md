@@ -1,165 +1,305 @@
 # Pioneer AVR (AVRpi) for Home Assistant
 
-Control Pioneer VSX / SC network receivers (the generation of about 2009–2016, such as the **VSX-921**) from Home Assistant: power, volume, mute, input, listening mode, MCACC memories, radio presets, "now playing", zone 2 and more, with live updates and a **hard volume ceiling** that Home Assistant can never exceed.
+Control your Pioneer AV receiver from Home Assistant: switch it on and off, change the volume, the input and the sound, see what is playing, and navigate its menus from your phone. Made for the Pioneer VSX/SC network receivers of about 2009–2016, such as the **VSX-921**.
 
-![Setup dialog](docs/screenshots/setup.png)
+A **volume ceiling** protects your ears, speakers and neighbours: Home Assistant never sets the receiver louder than the limit you choose, not by a slider, a button or an automation.
 
-## Features
+| On a phone | The remote page |
+|---|---|
+| ![Example dashboard on a phone](docs/screenshots/dashboard_mobile_de.png) | ![Remote page](docs/screenshots/remote_pad_de.png) |
 
-- **Media player** for the main zone: on/off, volume slider, volume up/down, mute, input selection (with the names set on the receiver), listening mode.
-- **Volume up / Volume down buttons**: easier to hit on a phone than the slider. They sit next to the volume on the device page; on a dashboard, the tile card's *volume buttons* do the same (see the [example](#hearing-modes-example-dashboard-and-scripts)). The step per press is an option (default 1 dB).
-- **Now playing**: on network inputs (internet radio, media server, AirPlay, Spotify Connect), USB and Bluetooth, the media player shows the station or track from the receiver's display, with play/pause/stop/next/previous. On the tuner, next/previous step through the presets. A **Display** sensor shows the front-panel text on every input. Text that scrolls on the receiver's display is shown in full.
-- **Volume (dB)** number entity, convenient for automations ("set to −35 dB").
-- **Volume ceiling** (default −10 dB, changeable in the options at any time, applied immediately):
-  - 100 % on the volume slider equals the ceiling.
-  - Volume up stops at the ceiling; Home Assistant never sends anything louder (details below).
-- **Selects** for dashboards and automations:
-  - input and listening mode;
-  - **MCACC memory**, with names you choose ("Movie", "Night"). Together with the listening mode and dynamic range compression, this gives you switchable "hearing modes" (see the [example](#hearing-modes-example-dashboard-and-scripts));
-  - **dynamic range compression** (off, auto, medium, maximum), the classic night mode;
-  - **dialog enhancement** (off, flat, +1 … +4): clearer speech, also good at night;
-  - **sleep timer** (30/60/90 minutes);
-  - **radio preset**, with names you choose. Selecting one switches to the tuner input first.
-- **Listening modes to offer**: a short list by default; pick more from the receiver's full list (Action, Drama, Advanced Game, Dolby Pro Logic II …) in the options.
-- **Zone 2** (optional, off by default): a sub-device "Zone 2" with its own media player, volume buttons, volume in dB and its own ceiling. Switch it on in the options if you have speakers on the zone 2 outputs; single-zone setups never see it.
-- **Rarely used, disabled by default**: speakers A/B (only for a second pair of speakers), display brightness and tone control (bass/treble on or bypassed). Enable them on the device page if you want them.
-- **Live updates**: changes made with the remote, the front panel or another app show up immediately (the receiver pushes them; no polling).
-- **Hide unused inputs** from the input lists (options).
-- **Settings your model lacks** (the receiver answers "unknown command") show as *unavailable* instead of failing silently.
-- **Clear errors**: commands sent while the receiver is in standby are refused with "The receiver is in standby" instead of a cryptic receiver error.
-- **Automatic port detection** (23, then 8102), discovery via SSDP, and an option to change the address later (*Reconfigure*).
-- English and German translations, diagnostics download for bug reports.
+*(Screenshots from a German Home Assistant; the integration speaks English and German.)*
 
-| Device page | Listening modes | Volume in dB |
-|---|---|---|
-| ![Device](docs/screenshots/device.png) | ![Listening modes](docs/screenshots/listening_modes.png) | ![Volume dB](docs/screenshots/volume_db.png) |
+## What you can do
+
+- **The basics**: on/off, volume, mute, input (with the names you set on the receiver).
+- **Large volume buttons** for phones, plus volume in dB for automations ("set to −35 dB").
+- **Sound settings**: listening mode, MCACC memory, dynamic range compression, dialog enhancement, sleep timer. New to these terms? See [the receiver's features explained](#the-receivers-features-explained).
+- **"Hearing modes"**: one tap switches several settings at once, e.g. *Movie night* or *Night mode* ([example](#hearing-modes-movie-night-and-night-mode)).
+- **Now playing**: station or track on internet radio, AirPlay, Spotify Connect, USB and Bluetooth, with play/pause and next. Radio presets with your own names.
+- **The receiver's menus from your phone**: arrow keys, OK, back, home menu and the audio, video, HDMI and speaker-level menus, on a page of their own that stays out of the way ([remote control](#remote-control-and-setup-menus)).
+- **Zone 2** for speakers in a second room, only if you want it.
+- **Live updates**: changes made with the remote or on the receiver show up at once.
 
 ## Supported receivers
 
-Pioneer receivers that speak the Pioneer ASCII control protocol over the network (telnet port 23 or 8102). This is typically the 2009–2016 range (VSX-921, VSX-1021, VSX-922, VSX-930, SC-LX…).
+Pioneer receivers that can be controlled over the network with Pioneer's own command set (port 23 or 8102). This is typically the 2009–2016 range: VSX-921, VSX-1021, VSX-922, VSX-930, SC-LX and similar.
 
 - **Pioneer receivers from 2016 on** use the Onkyo protocol. Use Home Assistant's [Onkyo integration](https://www.home-assistant.io/integrations/onkyo/) for those.
-- **Tested** against a simulated VSX-921 (see [CONTRIBUTING.md](CONTRIBUTING.md)). The protocol handling comes from [aiopioneer](https://github.com/crowbarz/aiopioneer), which the community has used on many models. Please report your model's behaviour (see [Troubleshooting](#troubleshooting)).
+- **Tested** against a simulated VSX-921 (see [CONTRIBUTING.md](CONTRIBUTING.md)). The protocol handling comes from [aiopioneer](https://github.com/crowbarz/aiopioneer), which the community has used on many models. Not every model has every setting; settings your model lacks show as *unavailable*. Please report how your model behaves (see [Troubleshooting](#troubleshooting)).
 
 ## Installation
 
-### Home Assistant Marketplace (2026.11 and later) or HACS
-
-The Marketplace is the successor of HACS and uses the same repositories.
+**Home Assistant Marketplace (2026.11 and later) or HACS.** The Marketplace is the successor of HACS and uses the same repositories.
 
 1. Open **Settings → Marketplace** (or HACS on older versions).
 2. Add a custom repository: `https://github.com/colfes/AVRpi-homeassistant`, category *Integration*.
 3. Install **Pioneer AVR (AVRpi)** and restart Home Assistant.
 
-### Manual
-
-Copy `custom_components/pioneer_avr` into your Home Assistant `config/custom_components/` folder and restart.
+**Manual:** copy `custom_components/pioneer_avr` into your Home Assistant `config/custom_components/` folder and restart.
 
 ## Setup
 
 1. **Prepare the receiver**
-   - Give it a fixed IP address in your router.
-   - Enable **Network Standby** in its network setup menu (see the receiver's manual). Without it, the receiver drops off the network in standby and cannot be switched on remotely.
+   - Give it a fixed IP address in your router, so Home Assistant always finds it.
+   - Switch on **Network Standby** in the receiver's network setup menu (see its manual). Without it, the receiver goes offline in standby and cannot be switched on from Home Assistant. It costs a little standby power.
 2. **Add the integration**: *Settings → Devices & services → Add integration → Pioneer AVR (AVRpi)*.
-   - Enter the IP address.
-   - Leave **Port** empty to detect it.
-   - Choose the **volume ceiling**.
-   - If the receiver was discovered automatically, just confirm it.
+   - Enter the IP address. Leave **Port** empty; it is detected.
+   - Choose the **volume ceiling**: the loudest volume Home Assistant may ever set. −10 dB is loud in most living rooms; you can change it later.
+   - If Home Assistant found the receiver by itself, just confirm it.
 
-Setup asks only for the address and the ceiling; everything else has a sensible default. **Options** (*Configure* on the integration) is a small menu. Changes apply immediately, without reconnecting.
-- **Volume ceiling, volume step and inputs**: the ceiling, how much one *Volume up/down* press changes (0.5–5 dB, default 1 dB), and which inputs to hide.
-- **Listening modes to offer**: which modes appear in the lists. Defaults: the short list below.
-- **Names of the MCACC memories**: name the memories you use (e.g. M1 "Movie", M2 "Night"). Memories without a name are not offered. Defaults: M1 … M6.
-- **Names of the radio presets**: one preset per line, as stored on the receiver, e.g. `A1 = Radio 1`. Only these presets are offered. Empty: all 63 presets (A1 … G9) by number.
-- **Zone 2** (only shown if the receiver has one): control zone 2, and its own volume ceiling. Switching it on or off reconnects once.
+   ![Setup dialog](docs/screenshots/setup.png)
 
-Automations select MCACC memories and presets by these names. Renaming one means updating automations that use it.
+That's all. Everything else has a sensible default and can be changed later under **Configure** on the integration:
+
+| Option | What it does |
+|---|---|
+| Volume ceiling, volume step and inputs | The ceiling; how much one press on *Volume up/down* changes (0.5–5 dB, default 1 dB); inputs to hide from the lists (e.g. inputs nothing is connected to). |
+| Listening modes to offer | Which listening modes appear in the lists. Default: a short list of the common ones. |
+| Names of the MCACC memories | Names such as "Movie" or "Night" for the memories you use. Memories without a name are not offered. |
+| Names of the radio presets | One per line, as stored on the receiver, e.g. `A1 = Radio 1`. Only these are offered; empty: all 63 by number. |
+| Zone 2 | Only shown if your receiver has a zone 2. Switches zone 2 on, with its own ceiling. |
+
+Changes apply immediately. Automations select MCACC memories and presets by their names, so renaming one means updating the automations that use it.
 
 | Options menu | MCACC names |
 |---|---|
 | ![Options](docs/screenshots/options.png) | ![MCACC names](docs/screenshots/options_mcacc.png) |
 
-> **Port 8102 accepts only one connection.** If a phone app (AVRpi, iControlAV) uses port 8102, Home Assistant must use port 23, or the other way round. Port 23 accepts several clients.
+> **Port 8102 accepts only one connection.** If a phone app (AVRpi, iControlAV) uses port 8102, Home Assistant must use port 23, or the other way round. Port 23 accepts several connections.
 
-## The volume ceiling
+## Using it
 
-Home Assistant will never ask the receiver for a volume above the ceiling. This holds for the slider, volume up, the dB entity, automations and scripts:
+### On the device page
 
-- **The slider is scaled to the ceiling.** 100 % equals the ceiling, so `media_player.volume_set` with `1.0` sets exactly the ceiling.
-- **Volume up is an exact step.** It sets the current volume + one step (1 dB unless changed in the options), capped at the ceiling. This holds for the media player, the *Volume up* button and the dashboard's volume buttons. The receiver's own "volume up" command, which could overshoot, is never used.
-- **Higher values are refused.** Asking for more, for example `number.set_value` with −5 dB when the ceiling is −10 dB, fails with an error message.
-- **Two independent checks.** The ceiling is checked in this integration before anything is sent, and again by the aiopioneer library, which is configured with the same maximum.
-- **Models without absolute volume** (e.g. VSX-S510, VSX-528) can only step up and down, and a step can be larger than the gap to the target. On those, raising stops one 0.5 dB step below the ceiling, so the last step can never end above it.
-- **Changing the ceiling changes what a slider percentage means**. For automations, prefer the dB entity: −35 dB stays −35 dB.
-- **The receiver itself is not limited.** If someone turns it up with the remote or the knob, Home Assistant shows the real value (slider at 100 %, dB entity above its maximum). *Volume down* then brings it straight back to the ceiling.
+*Settings → Devices & services → Pioneer AVR (AVRpi) → Pioneer VSX-921* shows everything: power, volume (with *Volume up* and *Volume down* right next to it), input, the sound settings and the display text. Rarely needed settings start hidden (*+N disabled entities* at the bottom): speakers A/B, display brightness and tone control.
 
-**Second layer on the receiver itself (recommended):** Pioneer receivers have their own limit, under *System Setup → Other Setup → Volume Setup → Volume Limit* (Off / −20 dB / −10 dB / 0 dB on the VSX-921). It also applies to the remote and the front panel. There is no known network command for it, so set it once on the receiver.
+### An example dashboard
 
-The volume scale: the receiver counts 0.5 dB steps from 0 (minimum, "---") to 185 (+12 dB); 161 is 0 dB.
+A dashboard made for a phone has two pages:
 
-**Zone 2** has a scale of its own (1 dB steps, −80 … 0 dB) and its own ceiling (default −10 dB, in the *Zone 2* options). The same rules apply there.
+- **The main page**: a card with large **− / +** volume buttons, play/pause/next and the input; the receiver's display text; the MCACC memory; the sound settings; and buttons for *Movie night*, *Night mode* and *Remote*.
+- **The remote page**: arrow keys, OK, back, the receiver's menus. It is a *sub-page*: it doesn't appear in the dashboard's tab bar, only the *Remote* button opens it, and the arrow at the top leads back.
 
-## Entities
+To use it: create the scripts from [the next section](#hearing-modes-movie-night-and-night-mode), then *Settings → Dashboards → Add dashboard*, open it, *⋮ → Edit dashboard → ⋮ → Raw configuration editor*, and paste the YAML below. In the *Remote* button, replace `dashboard-receiver` with your dashboard's address (shown in the browser's address bar, e.g. `/dashboard-receiver/0`).
 
-| Entity | Description |
-|---|---|
-| `media_player.pioneer_vsx_921` | Main zone: power, volume (0–100 % of the ceiling), mute, input, listening mode. On network, USB and Bluetooth inputs and the tuner also media controls and the station/track as title (state *playing*/*paused*). |
-| `button.pioneer_vsx_921_volume_up` / `_volume_down` | One volume step up or down (never past the ceiling). |
-| `number.pioneer_vsx_921_volume` | Volume in dB (−80 dB … ceiling, 0.5 dB steps). Shows the last known volume in standby; changing it then is refused. |
-| `sensor.pioneer_vsx_921_display` | The front-panel text (input, station, track). *Unknown* in standby. |
-| `select.pioneer_vsx_921_input` | Input (same list as the media player). |
-| `select.pioneer_vsx_921_listening_mode` | Listening mode (same list as the media player). |
-| `select.pioneer_vsx_921_mcacc_memory` | MCACC memory, by the names from the options. *Unknown* if a memory without a name is active. |
-| `select.pioneer_vsx_921_dynamic_range_compression` | `off`, `auto`, `mid`, `max`. |
-| `select.pioneer_vsx_921_dialog_enhancement` | `off`, `flat`, `up_1` … `up_4`. |
-| `select.pioneer_vsx_921_sleep_timer` | `off`, `30_min`, `60_min`, `90_min`. While a timer runs, it shows the setting it counts down from. |
-| `select.pioneer_vsx_921_radio_preset` | Radio preset, by the names from the options. *Unknown* when not listening to the tuner. |
-| `select.pioneer_vsx_921_speakers` | *Disabled by default.* `off`, `a`, `b`, `a_b`. Only useful with a second pair of speakers on the *Speaker B* terminals (set *Speaker System* to *Speaker B* on the receiver). `off` silences all speakers (headphones only). |
-| `select.pioneer_vsx_921_display_brightness` | *Disabled by default.* `brightest`, `bright`, `dark`, `off`. The protocol cannot read it back, so it shows the last value set from Home Assistant. |
-| `switch.pioneer_vsx_921_tone_control` | *Disabled by default.* On: bass and treble as set on the receiver. Off: tone bypass. |
-| `media_player.pioneer_vsx_921_zone_2`, `button.…_zone_2_volume_up`/`_down`, `number.…_zone_2_volume` | *Only with zone 2 switched on in the options.* Power, volume (with its own ceiling), mute and input of zone 2. |
-
-In automations, select options are the values in the right column (e.g. `max`, `a_b`); the UI shows them translated ("Maximum", "A+B"). The entity IDs above are the English ones; Home Assistant derives them from your language when the integration is added.
-
-The listening mode list is short by default: *Auto Surround*, *Auto Level Control*, *Auto Surround / Stream Direct*, *Direct*, *Pure Direct*, *Stereo*, *Standard* (stereo sources only) and *Extended Stereo*. Add more in the options (*Listening modes to offer*); not every receiver has every mode. Use the names exactly as shown in automations. Modes that don't fit the current signal (stereo or multichannel) are hidden. A mode selected on the receiver that is not offered is still shown by name (e.g. *Action*).
-
-![Listening modes to offer](docs/screenshots/options_listening_modes.png)
-
-All commands except power need the receiver switched on; in standby they fail with a clear message, so an automation should call `media_player.turn_on` first. In standby, the selects show *unknown*.
-
-### Automation examples
+<details>
+<summary>Dashboard YAML (both pages)</summary>
 
 ```yaml
-# Movie night: switch on, select the Blu-ray player, set a comfortable level
-actions:
-  - action: media_player.turn_on
-    target: { entity_id: media_player.pioneer_vsx_921 }
-  - action: media_player.select_source
-    target: { entity_id: media_player.pioneer_vsx_921 }
-    data: { source: BD }
-  - action: number.set_value
-    target: { entity_id: number.pioneer_vsx_921_volume }
-    data: { value: -35 }
+views:
+- title: Living room
+  cards:
+  - type: tile
+    entity: media_player.pioneer_vsx_921
+    features_position: bottom
+    features:
+    - {type: media-player-volume-buttons}
+    - {type: media-player-playback}
+    - {type: media-player-source}
+  - {type: tile, entity: sensor.pioneer_vsx_921_display}
+  - type: tile
+    entity: select.pioneer_vsx_921_mcacc_memory
+    features:
+    - {type: select-options}
+  - type: entities
+    entities:
+    - select.pioneer_vsx_921_listening_mode
+    - select.pioneer_vsx_921_dynamic_range_compression
+    - select.pioneer_vsx_921_dialog_enhancement
+    - select.pioneer_vsx_921_sleep_timer
+    - select.pioneer_vsx_921_radio_preset
+  - type: horizontal-stack
+    cards:
+    - type: button
+      entity: script.movie_night
+      name: Movie night
+      tap_action: {action: toggle}
+    - type: button
+      entity: script.night_mode
+      name: Night mode
+      tap_action: {action: toggle}
+    - type: button
+      icon: mdi:remote-tv
+      name: Remote
+      tap_action: {action: navigate, navigation_path: /dashboard-receiver/remote}
+- title: Remote
+  path: remote
+  subview: true
+  cards:
+  - {type: tile, entity: sensor.pioneer_vsx_921_display, name: Display}
+  - type: grid
+    columns: 3
+    square: false
+    cards:
+    - type: button
+      icon: mdi:home
+      icon_height: 48px
+      tap_action:
+        action: perform-action
+        perform_action: remote.send_command
+        target: {entity_id: remote.pioneer_vsx_921_remote}
+        data: {command: home_menu}
+      show_name: true
+      name: Menu
+    - type: button
+      icon: mdi:arrow-up-bold
+      icon_height: 48px
+      tap_action:
+        action: perform-action
+        perform_action: remote.send_command
+        target: {entity_id: remote.pioneer_vsx_921_remote}
+        data: {command: up}
+      show_name: false
+      hold_action:
+        action: perform-action
+        perform_action: remote.send_command
+        target: {entity_id: remote.pioneer_vsx_921_remote}
+        data: {command: up, num_repeats: 5}
+    - type: button
+      icon: mdi:information-outline
+      icon_height: 48px
+      tap_action:
+        action: perform-action
+        perform_action: remote.send_command
+        target: {entity_id: remote.pioneer_vsx_921_remote}
+        data: {command: status}
+      show_name: true
+      name: Status
+    - type: button
+      icon: mdi:arrow-left-bold
+      icon_height: 48px
+      tap_action:
+        action: perform-action
+        perform_action: remote.send_command
+        target: {entity_id: remote.pioneer_vsx_921_remote}
+        data: {command: left}
+      show_name: false
+      hold_action:
+        action: perform-action
+        perform_action: remote.send_command
+        target: {entity_id: remote.pioneer_vsx_921_remote}
+        data: {command: left, num_repeats: 5}
+    - type: button
+      icon: mdi:checkbox-blank-circle
+      icon_height: 48px
+      tap_action:
+        action: perform-action
+        perform_action: remote.send_command
+        target: {entity_id: remote.pioneer_vsx_921_remote}
+        data: {command: ok}
+      show_name: true
+      name: OK
+    - type: button
+      icon: mdi:arrow-right-bold
+      icon_height: 48px
+      tap_action:
+        action: perform-action
+        perform_action: remote.send_command
+        target: {entity_id: remote.pioneer_vsx_921_remote}
+        data: {command: right}
+      show_name: false
+      hold_action:
+        action: perform-action
+        perform_action: remote.send_command
+        target: {entity_id: remote.pioneer_vsx_921_remote}
+        data: {command: right, num_repeats: 5}
+    - type: button
+      icon: mdi:keyboard-return
+      icon_height: 48px
+      tap_action:
+        action: perform-action
+        perform_action: remote.send_command
+        target: {entity_id: remote.pioneer_vsx_921_remote}
+        data: {command: back}
+      show_name: true
+      name: Back
+    - type: button
+      icon: mdi:arrow-down-bold
+      icon_height: 48px
+      tap_action:
+        action: perform-action
+        perform_action: remote.send_command
+        target: {entity_id: remote.pioneer_vsx_921_remote}
+        data: {command: down}
+      show_name: false
+      hold_action:
+        action: perform-action
+        perform_action: remote.send_command
+        target: {entity_id: remote.pioneer_vsx_921_remote}
+        data: {command: down, num_repeats: 5}
+    - type: button
+      icon: mdi:close
+      icon_height: 48px
+      tap_action:
+        action: perform-action
+        perform_action: remote.send_command
+        target: {entity_id: remote.pioneer_vsx_921_remote}
+        data: {command: exit}
+      show_name: true
+      name: Exit
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+    - type: button
+      icon: mdi:tune-vertical
+      icon_height: 48px
+      tap_action:
+        action: perform-action
+        perform_action: remote.send_command
+        target: {entity_id: remote.pioneer_vsx_921_remote}
+        data: {command: audio_settings}
+      show_name: true
+      name: Audio
+    - type: button
+      icon: mdi:television
+      icon_height: 48px
+      tap_action:
+        action: perform-action
+        perform_action: remote.send_command
+        target: {entity_id: remote.pioneer_vsx_921_remote}
+        data: {command: video_settings}
+      show_name: true
+      name: Video
+    - type: button
+      icon: mdi:video-input-hdmi
+      icon_height: 48px
+      tap_action:
+        action: perform-action
+        perform_action: remote.send_command
+        target: {entity_id: remote.pioneer_vsx_921_remote}
+        data: {command: hdmi_settings}
+      show_name: true
+      name: HDMI
+    - type: button
+      icon: mdi:speaker-multiple
+      icon_height: 48px
+      tap_action:
+        action: perform-action
+        perform_action: remote.send_command
+        target: {entity_id: remote.pioneer_vsx_921_remote}
+        data: {command: channel_levels}
+      show_name: true
+      name: Speaker levels
 ```
 
-```yaml
-# Quiet hours: if it gets louder than -30 dB after 22:00, turn it down
-triggers:
-  - trigger: numeric_state
-    entity_id: number.pioneer_vsx_921_volume
-    above: -30
-conditions:
-  - condition: time
-    after: "22:00:00"
-actions:
-  - action: number.set_value
-    target: { entity_id: number.pioneer_vsx_921_volume }
-    data: { value: -30 }
-```
+</details>
 
-### Hearing modes: example dashboard and scripts
+| Computer (after pressing *Nachtmodus*) |
+|---|
+| ![Example dashboard](docs/screenshots/dashboard_de.png) |
 
-MCACC memories store the speaker calibration and equalizer (including the subwoofer level). Set up a few on the receiver (e.g. M1 with the normal calibration, M2 with less bass and a lower subwoofer level), name them in the options, and combine them with other settings in scripts:
+The *Volume up/down* buttons also work elsewhere, for example in the Home Assistant phone app's widgets: `button.pioneer_vsx_921_volume_up` and `button.pioneer_vsx_921_volume_down`.
+
+### Hearing modes: movie night and night mode
+
+The receiver has several settings that shape the sound (explained [below](#the-receivers-features-explained)). A script switches several of them at once, so one tap gives you a "hearing mode":
+
+- **Movie night**: the Blu-ray input, the full-range speaker calibration, full dynamics, a comfortable volume.
+- **Night mode**: a calibration with less bass, compressed dynamics (explosions quieter, whispers louder), clearer dialogue, lower volume.
+
+Prepare the MCACC memories on the receiver first (see [MCACC](#mcacc-speaker-calibration)), name them "Movie" and "Night" in the options, then add these scripts (*Settings → Automations & scenes → Scripts → Add script → ⋮ → Edit in YAML*, one script each, or in `scripts.yaml`):
 
 ```yaml
 # scripts.yaml
@@ -204,58 +344,137 @@ night_mode:
       data: { value: -45 }
 ```
 
-A dashboard for it (*Settings → Dashboards → Add dashboard*, then *⋮ → Raw configuration editor*). The first card has large **− / +** volume buttons, which work better on a phone than a slider:
+### Remote control and setup menus
+
+The receiver shows its menus on the TV (and many of them on its front display). The **Remote** entity sends the same keys as the receiver's own remote, so you can use these menus from your phone, like in the AVRpi app:
+
+| Key | What it does |
+|---|---|
+| `up`, `down`, `left`, `right`, `ok`, `back` | Move through a menu, choose, go back one level. |
+| `home_menu` | The setup menu: Auto MCACC (calibration), Manual MCACC, data management, system setup (speakers, inputs, network). |
+| `status` | Shows the input signal and settings on the front display. |
+| `audio_settings` | Quick menu for sound settings: MCACC memory, equalizer, dialog enhancement, dynamic range compression and more. |
+| `video_settings` | Quick menu for picture settings (models with video processing). |
+| `hdmi_settings` | HDMI output settings. |
+| `channel_levels` | Adjust the level of single speakers for the moment, e.g. the centre speaker for clearer dialogue. |
+| `exit` | Leave the menus. |
+
+The example dashboard has a page with all of them ([above](#an-example-dashboard)); hold an arrow to move five steps. Its first card shows the receiver's display, so you can follow simple menus even with the TV off. In automations and scripts:
 
 ```yaml
-views:
-  - title: Living room
-    cards:
-      - type: tile
-        entity: media_player.pioneer_vsx_921
-        features_position: bottom
-        features:
-          - type: media-player-volume-buttons # − / + : one volume step per press
-          - type: media-player-playback # play/pause, next (network, USB, tuner)
-          - type: media-player-source
-      - type: tile
-        entity: sensor.pioneer_vsx_921_display # now playing
-      - type: tile
-        entity: select.pioneer_vsx_921_mcacc_memory
-        features: [{ type: select-options }]
-      - type: entities
-        entities:
-          - select.pioneer_vsx_921_listening_mode
-          - select.pioneer_vsx_921_dynamic_range_compression
-          - select.pioneer_vsx_921_dialog_enhancement
-          - select.pioneer_vsx_921_sleep_timer
-          - select.pioneer_vsx_921_radio_preset
-      - type: horizontal-stack
-        cards:
-          - type: button
-            entity: script.movie_night
-            tap_action: { action: toggle }
-          - type: button
-            entity: script.night_mode
-            tap_action: { action: toggle }
+action: remote.send_command
+target: { entity_id: remote.pioneer_vsx_921_remote }
+data:
+  command: [home_menu, down, down, ok] # several keys, one after another
+  delay_secs: 0.5 # pause between keys (default 0.4)
 ```
 
-This is how it looks in German, right after pressing *Nachtmodus* (night mode), on a computer and on a phone:
+Which menus exist depends on the model; keys without a function on yours do nothing. The remote entity's on/off switches the receiver like the media player.
 
-| Computer | Phone |
-|---|---|
-| ![Example dashboard](docs/screenshots/dashboard_de.png) | ![Example dashboard on a phone](docs/screenshots/dashboard_mobile_de.png) |
+### Now playing
 
-The *Volume up/down* buttons can also go anywhere else, e.g. as buttons on another dashboard or in the phone app's widgets: `button.pioneer_vsx_921_volume_up` and `button.pioneer_vsx_921_volume_down`.
+On network inputs (internet radio, media server, favourites, AirPlay, Spotify Connect), USB/iPod and the Bluetooth adapter, the media player shows what the receiver's display shows (station, track) and offers play, pause, stop, next and previous. On the tuner, *next*/*previous* step through the presets. The **Display** sensor shows the display text on every input.
 
-### Now playing and media controls
-
-On network inputs (internet radio, media server, favourites, AirPlay, Spotify Connect), USB/iPod and the Bluetooth adapter, the media player offers play, pause, stop, next and previous, and shows what the receiver's display shows (station, track) as its title. On the tuner, *next*/*previous* step through the presets.
-
-- The receiver does not report whether it is paused. The media player shows *paused* after a pause or stop from Home Assistant and *playing* otherwise (also after choosing such an input).
-- The receiver's display has 14 characters. Longer text scrolls there; the integration puts it back together and shows it in full once it has scrolled through once. Until then, the first part is shown.
-- Volume and mute messages that flash up on the display are ignored; they have entities of their own.
+- The receiver doesn't report whether it is paused. The media player shows *paused* after a pause or stop from Home Assistant and *playing* otherwise.
+- The receiver's display has 14 characters, so long text scrolls there. The integration puts it back together and shows it in full after it has scrolled through once.
+- Volume messages that flash up on the display are ignored; volume has entities of its own.
 
 ![Now playing](docs/screenshots/now_playing.png)
+
+### Zone 2
+
+Zone 2 is a second room with its own speakers, powered by the receiver (on the VSX-921, speaker terminals assigned to *ZONE 2* under *Speaker System*). It can play a different input than the main room, at its own volume.
+
+Switch it on in the options (*Zone 2*, only shown if your receiver has one). It then appears as a sub-device "Zone 2" of the receiver, which you can place in another area, with a media player (power, volume, mute, input), *Volume up/down* buttons and volume in dB. It has its own volume ceiling. If you don't use zone 2, leave it off; nothing about it shows up.
+
+## The receiver's features explained
+
+### MCACC (speaker calibration)
+
+**MCACC** (Multi-Channel ACoustic Calibration) is Pioneer's automatic room calibration. You put the supplied microphone at your listening position and start *Auto MCACC* from the home menu. The receiver plays test tones and measures each speaker's distance, size and level and how the room colours the sound, then sets delays, levels and an equalizer to match. The result is stored in one of six **MCACC memories** (M1–M6).
+
+Several memories are useful because each can sound different:
+- **Different listening positions**: calibrate M1 at the sofa and M2 at the desk.
+- **Different tastes**: copy M1 to M2 (*home menu → MCACC data management*), then lower the subwoofer level and the bass in M2 (*Manual MCACC*) for a "Night" memory.
+
+Switching the memory switches the whole calibration at once, which is why it is the heart of the [hearing modes](#hearing-modes-movie-night-and-night-mode). Name the memories you use in the options; Home Assistant then offers "Movie" and "Night" instead of M1 and M2.
+
+### Listening mode
+
+How the receiver turns the incoming sound into sound from your speakers:
+
+| Mode | What it does | Good for |
+|---|---|---|
+| Auto Surround | Plays stereo as stereo and surround as surround. | Everyday use. |
+| Auto Level Control | Evens out loudness jumps between programmes, adverts and songs. | TV, playlists. |
+| Direct | Plays the signal with as little processing as possible, but keeps the MCACC calibration. | Music, films. |
+| Pure Direct | No processing at all (also no calibration); some circuits are switched off. | Music purists. |
+| Stereo | Only the two front speakers (and the subwoofer). | Music. |
+| Standard | Spreads a stereo source over all speakers (Dolby Pro Logic, DTS Neo:6). | Stereo TV, older films. |
+| Extended Stereo | Stereo from all speakers at once. | Background music, parties. |
+| Action, Drama, Sci-Fi, Advanced Game, Sports, Classical, … | Sound effects that simulate rooms or suit a genre. Add them under *Listening modes to offer*. | Taste. |
+
+The receiver only accepts modes that fit the current signal; others are hidden from the list.
+
+![Listening modes to offer](docs/screenshots/options_listening_modes.png)
+
+### Other sound settings
+
+- **Dynamic range compression**: makes loud parts quieter and quiet parts louder, so you can hear dialogue without explosions waking the house. *Max* is the night setting, *Off* the cinema setting, *Auto* lets the soundtrack decide. Works on Dolby and DTS soundtracks (films), not on stereo music.
+- **Dialog enhancement**: makes voices stand out from music and effects. *Flat* is neutral, +1 to +4 increasingly stronger.
+- **Sleep timer**: switches the receiver off after 30, 60 or 90 minutes.
+- **Tone control** (hidden by default): on applies the bass and treble set on the receiver; off bypasses them.
+- **Speakers A/B** (hidden by default): only for a second pair of speakers on the receiver's *Speaker B* terminals. B (or A+B) plays the same as the main room in stereo. *Off* silences all speakers (headphones only), which can look like a fault, which is why it is hidden.
+- **Display brightness** (hidden by default): the front display's brightness. The receiver can't report it, so Home Assistant shows the last value it set.
+
+## The volume ceiling
+
+Home Assistant will never ask the receiver for a volume above the ceiling. This holds for the slider, volume up, the dB entity, automations and scripts:
+
+- **The slider is scaled to the ceiling.** 100 % equals the ceiling, so `media_player.volume_set` with `1.0` sets exactly the ceiling.
+- **Volume up is an exact step.** It sets the current volume + one step (1 dB unless changed in the options), capped at the ceiling. This holds for the media player, the *Volume up* button and the dashboard's volume buttons. The receiver's own "volume up" command, which could overshoot, is never used.
+- **Higher values are refused.** Asking for more, for example `number.set_value` with −5 dB when the ceiling is −10 dB, fails with an error message.
+- **Two independent checks.** The ceiling is checked in this integration before anything is sent, and again by the aiopioneer library, which is configured with the same maximum.
+- **Models without absolute volume** (e.g. VSX-S510, VSX-528) can only step up and down, and a step can be larger than the gap to the target. On those, raising stops one 0.5 dB step below the ceiling, so the last step can never end above it.
+- **Changing the ceiling changes what a slider percentage means**. For automations, prefer the dB entity: −35 dB stays −35 dB.
+- **The receiver itself is not limited.** If someone turns it up with the remote or the knob, Home Assistant shows the real value (slider at 100 %, dB entity above its maximum). *Volume down* then brings it straight back to the ceiling.
+
+**Second layer on the receiver itself (recommended):** Pioneer receivers have their own limit, under *System Setup → Other Setup → Volume Setup → Volume Limit* (Off / −20 dB / −10 dB / 0 dB on the VSX-921). It also applies to the remote and the front panel. There is no known network command for it, so set it once on the receiver.
+
+The volume scale: the receiver counts 0.5 dB steps from 0 (minimum, "---") to 185 (+12 dB); 161 is 0 dB.
+
+**Zone 2** has a scale of its own (1 dB steps, −80 … 0 dB) and its own ceiling (default −10 dB, in the *Zone 2* options). The same rules apply there.
+
+## Reference
+
+### Entities
+
+| Entity | Description |
+|---|---|
+| `media_player.pioneer_vsx_921` | Main zone: power, volume (0–100 % of the ceiling), mute, input, listening mode. On network, USB and Bluetooth inputs and the tuner also media controls and the station/track as title (state *playing*/*paused*). |
+| `button.pioneer_vsx_921_volume_up` / `_volume_down` | One volume step up or down (never past the ceiling). |
+| `number.pioneer_vsx_921_volume` | Volume in dB (−80 dB … ceiling, 0.5 dB steps). Shows the last known volume in standby; changing it then is refused. |
+| `remote.pioneer_vsx_921_remote` | Remote keys for the receiver's menus (`remote.send_command`); on/off switches the receiver. |
+| `sensor.pioneer_vsx_921_display` | The front-panel text (input, station, track, menu). *Unknown* in standby. |
+| `select.pioneer_vsx_921_input` | Input (same list as the media player). |
+| `select.pioneer_vsx_921_listening_mode` | Listening mode (same list as the media player). |
+| `select.pioneer_vsx_921_mcacc_memory` | MCACC memory, by the names from the options. *Unknown* if a memory without a name is active. |
+| `select.pioneer_vsx_921_dynamic_range_compression` | `off`, `auto`, `mid`, `max`. |
+| `select.pioneer_vsx_921_dialog_enhancement` | `off`, `flat`, `up_1` … `up_4`. |
+| `select.pioneer_vsx_921_sleep_timer` | `off`, `30_min`, `60_min`, `90_min`. While a timer runs, it shows the setting it counts down from. |
+| `select.pioneer_vsx_921_radio_preset` | Radio preset, by the names from the options. Selecting one switches to the tuner. *Unknown* when not listening to the tuner. |
+| `select.pioneer_vsx_921_speakers` | *Hidden by default.* `off`, `a`, `b`, `a_b`. |
+| `select.pioneer_vsx_921_display_brightness` | *Hidden by default.* `brightest`, `bright`, `dark`, `off`. |
+| `switch.pioneer_vsx_921_tone_control` | *Hidden by default.* On: bass and treble as set on the receiver. Off: tone bypass. |
+| `media_player.pioneer_vsx_921_zone_2`, `button.…_zone_2_volume_up`/`_down`, `number.…_zone_2_volume` | *Only with zone 2 switched on.* Power, volume (with its own ceiling), mute and input of zone 2. |
+
+- In automations, select options are the values in the right column (e.g. `max`, `up_2`); the interface shows them translated ("Maximum", "+2"). Listening modes, MCACC memories and radio presets are selected by the names shown.
+- The entity IDs above are the English ones; Home Assistant derives them from your language when the integration is added.
+- All commands except power need the receiver switched on. In standby they fail with a clear message, so an automation should call `media_player.turn_on` first (and wait a few seconds). In standby, the selects show *unknown*.
+
+### Automation examples
+
+```yaml
 
 ### Music Assistant (Spotify Connect, AirPlay)
 
@@ -269,22 +488,6 @@ AirPlay can otherwise set the receiver's volume directly, past the ceiling. Also
 To switch the receiver off after Music Assistant has stopped playing for a while (Music Assistant knows when playback really stops; the receiver does not report it):
 
 ```yaml
-# automations.yaml
-- alias: Receiver off after 20 minutes without music
-  triggers:
-    - trigger: state
-      entity_id: media_player.vsx_921 # Music Assistant's player for the receiver: check its entity ID
-      to: idle
-      for: { minutes: 20 }
-  conditions: # only if nobody switched to the TV or another input meanwhile
-    - condition: state
-      entity_id: media_player.pioneer_vsx_921
-      attribute: source
-      state: NETWORK # the input AirPlay plays on; see the receiver's input list
-  actions:
-    - action: media_player.turn_off
-      target: { entity_id: media_player.pioneer_vsx_921 }
-```
 
 ### Switching the TV on or off
 
@@ -300,14 +503,15 @@ The receiver's control protocol has no command for the TV. Ways to do it:
   - Check the address.
   - Check that no other app holds port 8102 (try port 23).
   - Unplug the receiver for a minute if its network interface hangs.
-- **Cannot switch on**: enable *Network Standby* on the receiver.
+- **Cannot switch on**: switch on *Network Standby* on the receiver.
+- **A setting shows "unavailable"**: your model doesn't have it.
 - **Debug logs**: *Settings → Devices & services → Pioneer AVR (AVRpi) → ⋮ → Enable debug logging*.
 - **Diagnostics**: *⋮ → Download diagnostics*. The model, firmware and what the receiver reported (including the last display frames), with address and MAC removed. Attach it to an [issue](https://github.com/colfes/AVRpi-homeassistant/issues).
 - **The display sensor shows parts of a text, or changes often**: please send diagnostics while that happens; the last 30 display frames in it show how your model scrolls.
 
 ## Roadmap
 
-Possible next steps: checks against more real receivers (please send diagnostics), zone 3 and HDZone, channel levels, and track details (artist, album) from the network screens on models that report them.
+Possible next steps: checks against more real receivers (please send diagnostics), zone 3 and HDZone, channel levels as entities, and track details (artist, album) on models that report them.
 
 ## Credits and how this compares
 

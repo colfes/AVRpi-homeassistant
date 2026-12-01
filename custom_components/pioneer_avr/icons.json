@@ -13,6 +13,14 @@
         "default": "mdi:volume-high"
       }
     },
+    "remote": {
+      "remote": {
+        "default": "mdi:remote-tv",
+        "state": {
+          "off": "mdi:remote-tv-off"
+        }
+      }
+    },
     "select": {
       "input": {
         "default": "mdi:import"

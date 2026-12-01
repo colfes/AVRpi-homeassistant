@@ -120,9 +120,22 @@
     }
   },
   "entity": {
+    "button": {
+      "volume_up": {
+        "name": "Volume up"
+      },
+      "volume_down": {
+        "name": "Volume down"
+      }
+    },
     "number": {
       "volume_db": {
         "name": "Volume"
+      }
+    },
+    "remote": {
+      "remote": {
+        "name": "Remote"
       }
     },
     "select": {
@@ -186,22 +199,14 @@
         "name": "Radio preset"
       }
     },
-    "switch": {
-      "tone": {
-        "name": "Tone control"
-      }
-    },
-    "button": {
-      "volume_up": {
-        "name": "Volume up"
-      },
-      "volume_down": {
-        "name": "Volume down"
-      }
-    },
     "sensor": {
       "display": {
         "name": "Display"
+      }
+    },
+    "switch": {
+      "tone": {
+        "name": "Tone control"
       }
     }
   },
@@ -229,6 +234,12 @@
     },
     "zone2_off": {
       "message": "Zone 2 is in standby. Switch it on first."
+    },
+    "unknown_remote_key": {
+      "message": "Unknown remote command: {error}"
+    },
+    "too_many_presses": {
+      "message": "At most {max} key presses per call."
     }
   }
 }

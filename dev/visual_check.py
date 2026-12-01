@@ -188,6 +188,67 @@ def options_names(page: Page) -> None:
 
 
 PLAYER = "media_player.pioneer_vsx_921"
+REMOTE = "remote.pioneer_vsx_921_remote"
+
+
+def key(command: str, icon: str, name: str = "", repeat: bool = False) -> dict:
+    """Return a dashboard button that presses one remote key (hold: five presses)."""
+    action = {
+        "action": "perform-action",
+        "perform_action": "remote.send_command",
+        "target": {"entity_id": REMOTE},
+        "data": {"command": command},
+    }
+    card = {
+        "type": "button",
+        "icon": icon,
+        "icon_height": "48px",
+        "tap_action": action,
+        "show_name": bool(name),
+    }
+    if name:
+        card["name"] = name
+    if repeat:
+        card["hold_action"] = {**action, "data": {"command": command, "num_repeats": 5}}
+    return card
+
+
+#: The remote pad: a sub-page of the dashboard, opened from its main page.
+REMOTE_VIEW = {
+    "title": "Fernbedienung",
+    "path": "remote",
+    "subview": True,
+    "cards": [
+        {"type": "tile", "entity": "sensor.pioneer_vsx_921_display", "name": "Display"},
+        {
+            "type": "grid",
+            "columns": 3,
+            "square": False,
+            "cards": [
+                key("home_menu", "mdi:home", "Menü"),
+                key("up", "mdi:arrow-up-bold", repeat=True),
+                key("status", "mdi:information-outline", "Status"),
+                key("left", "mdi:arrow-left-bold", repeat=True),
+                key("ok", "mdi:checkbox-blank-circle", "OK"),
+                key("right", "mdi:arrow-right-bold", repeat=True),
+                key("back", "mdi:keyboard-return", "Zurück"),
+                key("down", "mdi:arrow-down-bold", repeat=True),
+                key("exit", "mdi:close", "Schließen"),
+            ],
+        },
+        {
+            "type": "grid",
+            "columns": 2,
+            "square": False,
+            "cards": [
+                key("audio_settings", "mdi:tune-vertical", "Audio"),
+                key("video_settings", "mdi:television", "Video"),
+                key("hdmi_settings", "mdi:video-input-hdmi", "HDMI"),
+                key("channel_levels", "mdi:speaker-multiple", "Kanalpegel"),
+            ],
+        },
+    ],
+}
 
 #: The README's example dashboard (keep both in step).
 DASHBOARD = {
@@ -237,10 +298,20 @@ DASHBOARD = {
                             "name": "Nachtmodus",
                             "tap_action": {"action": "toggle"},
                         },
+                        {
+                            "type": "button",
+                            "icon": "mdi:remote-tv",
+                            "name": "Fernbedienung",
+                            "tap_action": {
+                                "action": "navigate",
+                                "navigation_path": "/receiver-test/remote",
+                            },
+                        },
                     ],
                 },
             ],
-        }
+        },
+        REMOTE_VIEW,
     ],
 }
 
@@ -311,7 +382,7 @@ SCRIPTS = {
 
 
 def dashboard(page: Page) -> None:
-    """Create the README's example scripts and dashboard; screenshot it in German."""
+    """Create the README's example scripts and dashboard; screenshot it, press night mode."""
     info = page.evaluate(
         """async ({dashboard, scripts}) => {
             const hass = document.querySelector("home-assistant").hass;
@@ -345,8 +416,6 @@ def dashboard(page: Page) -> None:
     page.get_by_text("Nachtmodus").click()
     page.wait_for_timeout(4000)
     shot(page, "26_dashboard_night_mode_de")
-    device_page_de(page)
-    shot(page, "27_device_page_de")
 
 
 def german(page: Page) -> None:
@@ -427,6 +496,21 @@ def now_playing(page: Page) -> None:
     more_info(page, "33_now_playing")
 
 
+def remote_pad(page: Page) -> None:
+    """Open the remote sub-page on a phone, open the home menu and move down twice."""
+    page.set_viewport_size({"width": 412, "height": 915})
+    page.goto(f"{URL}/receiver-test/0")
+    page.wait_for_timeout(3000)
+    page.get_by_text("Fernbedienung").first.click()
+    page.wait_for_timeout(2000)
+    page.get_by_text("Menü", exact=True).click()
+    page.wait_for_timeout(1000)
+    page.mouse.click(206, 330)  # down arrow (412x915 layout)
+    page.mouse.click(206, 330)
+    page.wait_for_timeout(2000)
+    shot(page, "35_remote_pad_mobile")
+
+
 def device_de(page: Page) -> None:
     """Screenshot the German device page."""
     device_page_de(page)
@@ -476,6 +560,7 @@ def main() -> None:
         "now_playing": now_playing,
         "mobile": mobile,
         "device_de": device_de,
+        "remote_pad": remote_pad,
     }
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()

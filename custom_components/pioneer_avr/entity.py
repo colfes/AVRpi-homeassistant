@@ -20,6 +20,7 @@ from .receiver import (
     PioneerZone,
     ReceiverCommandError,
     ReceiverOffError,
+    UnknownRemoteKeyError,
     VolumeAboveCeilingError,
 )
 
@@ -30,6 +31,7 @@ _VALIDATION_ERRORS: dict[type[ReceiverCommandError], str] = {
     InvalidVolumeError: "invalid_volume",
     NotSupportedError: "not_supported",
     MediaControlUnavailableError: "media_control_unavailable",
+    UnknownRemoteKeyError: "unknown_remote_key",
 }
 
 
