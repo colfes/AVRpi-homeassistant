@@ -55,6 +55,7 @@
         "title": "Options",
         "menu_options": {
           "general": "Volume ceiling, volume step and inputs",
+          "remote": "Remote control in the sidebar",
           "listening_modes": "Listening modes to offer",
           "mcacc": "Names of the MCACC memories",
           "tuner": "Names of the radio presets",
@@ -72,6 +73,16 @@
           "max_volume_db": "Home Assistant never sets a volume above this value. 100 % on the volume slider equals this value.",
           "volume_step_db": "How much the volume changes per press of Volume up/down (buttons and media player).",
           "hidden_sources": "These inputs are left out of the input lists (automations can still select them). Shown only while the receiver is connected."
+        }
+      },
+      "remote": {
+        "title": "Remote control",
+        "description": "A page with arrow keys, OK, the receiver's menus, volume and the display text, for using the receiver's on-screen menus from a phone. For dashboards there is also the card \"Pioneer remote\" (no setup needed: add it from the card picker).",
+        "data": {
+          "sidebar_remote": "Show the remote in the sidebar"
+        },
+        "data_description": {
+          "sidebar_remote": "Adds an entry named like the receiver to the sidebar. Each user can still hide or move it (user profile → Change the order and hide items from the sidebar)."
         }
       },
       "mcacc": {

@@ -9,6 +9,7 @@ Rules for this repo:
   - Run `dev/run-tests.sh` (ruff + pytest in a Python 3.14 container) before committing.
   - New behaviour gets a test against `tools/pioneer_simulator.py`.
   - Extend the simulator rather than mocking aiopioneer.
+  - The remote card/sidebar page (`frontend/pioneer-remote.js`) has no JS unit tests: check changes with `dev/visual_check.py` (steps `remote_pad sidebar_remote remote_standby card_picker`). It changes the volume only through `media_player.volume_up`/`volume_down`, so the ceiling applies; keep it that way.
 - **Translations:** user-facing text goes in `strings.json`, then copy it to `translations/en.json` and update `translations/de.json`.
 - **Test instance:** use `dev/test-instance.sh` (localhost only, random password) and run `down` when done.
 - **GitHub:** only push to this repository. Ask the owner before anything upstream (issues or PRs on aiopioneer or ha-pioneer_async).

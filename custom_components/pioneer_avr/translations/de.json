@@ -55,6 +55,7 @@
         "title": "Optionen",
         "menu_options": {
           "general": "Lautstärkegrenze, Lautstärkeschritt und Eingänge",
+          "remote": "Fernbedienung in der Seitenleiste",
           "listening_modes": "Angebotene Hörmodi",
           "mcacc": "Namen der MCACC-Speicher",
           "tuner": "Namen der Radio-Speicherplätze",
@@ -72,6 +73,16 @@
           "max_volume_db": "Home Assistant stellt nie eine höhere Lautstärke ein. 100 % am Lautstärkeregler entsprechen diesem Wert.",
           "volume_step_db": "Um wie viel sich die Lautstärke pro Druck auf Lautstärke lauter/leiser ändert (Tasten und Mediaplayer).",
           "hidden_sources": "Diese Eingänge erscheinen nicht in den Eingangslisten (Automationen können sie weiterhin wählen). Nur sichtbar, solange der Receiver verbunden ist."
+        }
+      },
+      "remote": {
+        "title": "Fernbedienung",
+        "description": "Eine Seite mit Pfeiltasten, OK, den Menüs des Receivers, Lautstärke und dem Display-Text, um die Bildschirmmenüs des Receivers vom Handy aus zu bedienen. Für Dashboards gibt es außerdem die Karte „Pioneer Fernbedienung“ (ohne Einrichtung: über die Kartenauswahl hinzufügen).",
+        "data": {
+          "sidebar_remote": "Fernbedienung in der Seitenleiste anzeigen"
+        },
+        "data_description": {
+          "sidebar_remote": "Fügt der Seitenleiste einen Eintrag mit dem Namen des Receivers hinzu. Jeder Benutzer kann ihn trotzdem ausblenden oder verschieben (Benutzerprofil → Seitenleiste bearbeiten)."
         }
       },
       "mcacc": {

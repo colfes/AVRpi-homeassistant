@@ -10,6 +10,9 @@ reconnecting, except switching zone 2 on or off, which reloads the entry.
 
 Zone 2 is a child device of the receiver (``<title> Zone 2``), so it can be
 placed in another area.
+
+The remote card is served for every dashboard; the remote page in the
+sidebar is added if chosen in the options (see ``panel.py``).
 """
 
 from __future__ import annotations
@@ -22,7 +25,8 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC, DeviceInfo
 
 from .const import DOMAIN, MANUFACTURER
-from .options import receiver_settings, zone2_enabled
+from .options import receiver_settings, sidebar_remote, zone2_enabled
+from .panel import async_add_remote_panel, async_remove_remote_panel, async_setup_frontend
 from .receiver import CannotConnect, PioneerReceiver
 
 PLATFORMS: list[Platform] = [
@@ -79,7 +83,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: PioneerConfigEntry) -> b
     entry.runtime_data = receiver
     # Registered up front: the zone 2 device needs it as its parent.
     registry = dr.async_get(hass)
-    registry.async_get_or_create(
+    device = registry.async_get_or_create(
         config_entry_id=entry.entry_id, **receiver_device_info(entry, receiver)
     )
     if receiver.zone2 is None:
@@ -91,6 +95,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: PioneerConfigEntry) -> b
     entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, _disconnect_on_stop))
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    if await async_setup_frontend(hass) and sidebar_remote(entry.options):
+        await async_add_remote_panel(hass, entry, device.id)
+    entry.async_on_unload(lambda: async_remove_remote_panel(hass, entry))
     return True
 
 
@@ -113,6 +120,12 @@ async def _async_options_updated(hass: HomeAssistant, entry: PioneerConfigEntry)
         hass.config_entries.async_schedule_reload(entry.entry_id)
         return
     receiver.update_options(**receiver_settings(entry.options))
+    if not sidebar_remote(entry.options):
+        async_remove_remote_panel(hass, entry)
+    elif device := dr.async_get(hass).async_get_device_by_identifier(
+        (DOMAIN, device_id(entry)), entry.entry_id
+    ):
+        await async_add_remote_panel(hass, entry, device.id)
 
 
 def _remove_zone2_device(hass: HomeAssistant, entry: PioneerConfigEntry) -> None:

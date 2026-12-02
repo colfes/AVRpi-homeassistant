@@ -1,6 +1,7 @@
 {
   "domain": "pioneer_avr",
   "name": "Pioneer AVR (AVRpi)",
+  "after_dependencies": ["frontend", "http", "panel_custom"],
   "categories": ["media_entertainment"],
   "codeowners": ["@colfes"],
   "config_flow": true,
@@ -15,5 +16,5 @@
     { "manufacturer": "PIONEER CORPORATION" },
     { "manufacturer": "Pioneer" }
   ],
-  "version": "0.0.3"
+  "version": "0.0.4"
 }

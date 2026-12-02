@@ -25,7 +25,7 @@ from pioneer_simulator import PioneerSimulator
 
 from .conftest import HOST, MAC
 
-MENU = ["general", "listening_modes", "mcacc", "tuner"]
+MENU = ["general", "remote", "listening_modes", "mcacc", "tuner"]
 
 
 async def _open_options(hass: HomeAssistant, entry: MockConfigEntry, step: str) -> dict:

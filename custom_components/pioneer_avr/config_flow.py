@@ -45,6 +45,7 @@ from .const import (
     CONF_LISTENING_MODES,
     CONF_MAX_VOLUME_DB,
     CONF_MCACC_NAMES,
+    CONF_SIDEBAR_REMOTE,
     CONF_TUNER_PRESETS,
     CONF_VOLUME_STEP_DB,
     CONF_ZONE2,
@@ -60,6 +61,7 @@ from .options import (
     listening_modes,
     mcacc_names,
     parse_tuner_presets,
+    sidebar_remote,
     zone2_enabled,
 )
 from .receiver import CannotConnect, PioneerReceiver, ReceiverInfo, probe
@@ -232,6 +234,7 @@ class PioneerOptionsFlow(OptionsFlow):
     * general: the volume ceiling, the volume step and the inputs to hide.
       The input list comes from the connected receiver; while it is not
       connected the inputs cannot be changed (hidden inputs are kept).
+    * remote: show the remote page in the sidebar.
     * listening_modes: which listening modes to offer.
     * mcacc: names of the MCACC memories (empty = not offered).
     * tuner: names of the tuner presets, one ``A1 = Name`` per line.
@@ -242,7 +245,7 @@ class PioneerOptionsFlow(OptionsFlow):
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Choose what to change."""
-        menu = ["general", "listening_modes", "mcacc", "tuner"]
+        menu = ["general", "remote", "listening_modes", "mcacc", "tuner"]
         if self._has_zone2() or zone2_enabled(self.config_entry.options):
             menu.append("zone2")
         return self.async_show_menu(step_id="init", menu_options=menu)
@@ -338,6 +341,21 @@ class PioneerOptionsFlow(OptionsFlow):
             }
         )
         return self.async_show_form(step_id="listening_modes", data_schema=schema, errors=errors)
+
+    async def async_step_remote(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Show or hide the remote page in the sidebar."""
+        if user_input is not None:
+            return self._save(
+                {CONF_SIDEBAR_REMOTE: bool(user_input.get(CONF_SIDEBAR_REMOTE, False))}
+            )
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_SIDEBAR_REMOTE, default=sidebar_remote(self.config_entry.options)
+                ): BooleanSelector()
+            }
+        )
+        return self.async_show_form(step_id="remote", data_schema=schema)
 
     async def async_step_zone2(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Switch zone 2 on or off and set its ceiling."""

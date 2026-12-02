@@ -19,6 +19,8 @@ custom_components/pioneer_avr/   the integration (this folder is what gets insta
   number.py        volume in dB (main zone, zone 2)
   sensor.py        front-panel display text
   remote.py        remote keys for the receiver's on-screen menus (remote.send_command)
+  panel.py         serves frontend/pioneer-remote.js (remote card for every dashboard) and the optional sidebar page
+  frontend/pioneer-remote.js  the remote card and sidebar page: plain custom elements, no build step
   select.py        input, listening mode, MCACC, settings, radio preset (declarative descriptions)
   switch.py        tone control
   features.py      table of further settings: aiopioneer property + query/set commands
@@ -97,7 +99,7 @@ dev/test-instance.sh down         # stop and delete everything
 
 The login is generated randomly and written to `dev/.credentials` (mode 600, git-ignored). Add the integration with host `receiver`.
 
-`dev/visual_check.py` drives the UI with Playwright and saves screenshots to `dev/screenshots/`. Steps are listed in its `main()`, e.g. `setup views power_on entities listening_modes now_playing zone2 options_names dashboard`. The `dashboard` step creates the README's example scripts and dashboard. The `german` step switches the instance to German; entity names turn German after a restart (`docker restart pioneer-avr-dev-homeassistant-1`), then `dashboard mobile remote_pad device_de` take the German screenshots used in the README. The README's dashboard YAML is the `DASHBOARD` dict in `visual_check.py` with English labels; change both together.
+`dev/visual_check.py` drives the UI with Playwright and saves screenshots to `dev/screenshots/`. Steps are listed in its `main()`, e.g. `setup views power_on entities listening_modes now_playing zone2 options_names dashboard`. The `dashboard` step creates the README's example scripts and dashboard. The `german` step switches the instance to German; entity names turn German after a restart (`docker restart pioneer-avr-dev-homeassistant-1`), then `dashboard mobile remote_pad sidebar_remote remote_standby remote_options card_picker device_de` take the German screenshots used in the README. The README's dashboard YAML is the `DASHBOARD` dict in `visual_check.py` with English labels; change both together.
 
 In the test instance the simulator runs with `--demo-scroll`: on network inputs it scrolls a track title through its display, like the real receiver, so the `now_playing` step checks the display reassembly end to end.
 

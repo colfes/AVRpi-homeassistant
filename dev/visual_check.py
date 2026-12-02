@@ -188,66 +188,13 @@ def options_names(page: Page) -> None:
 
 
 PLAYER = "media_player.pioneer_vsx_921"
-REMOTE = "remote.pioneer_vsx_921_remote"
 
-
-def key(command: str, icon: str, name: str = "", repeat: bool = False) -> dict:
-    """Return a dashboard button that presses one remote key (hold: five presses)."""
-    action = {
-        "action": "perform-action",
-        "perform_action": "remote.send_command",
-        "target": {"entity_id": REMOTE},
-        "data": {"command": command},
-    }
-    card = {
-        "type": "button",
-        "icon": icon,
-        "icon_height": "48px",
-        "tap_action": action,
-        "show_name": bool(name),
-    }
-    if name:
-        card["name"] = name
-    if repeat:
-        card["hold_action"] = {**action, "data": {"command": command, "num_repeats": 5}}
-    return card
-
-
-#: The remote pad: a sub-page of the dashboard, opened from its main page.
+#: The remote sub-page: just the integration's remote card.
 REMOTE_VIEW = {
     "title": "Fernbedienung",
     "path": "remote",
     "subview": True,
-    "cards": [
-        {"type": "tile", "entity": "sensor.pioneer_vsx_921_display", "name": "Display"},
-        {
-            "type": "grid",
-            "columns": 3,
-            "square": False,
-            "cards": [
-                key("home_menu", "mdi:home", "Menü"),
-                key("up", "mdi:arrow-up-bold", repeat=True),
-                key("status", "mdi:information-outline", "Status"),
-                key("left", "mdi:arrow-left-bold", repeat=True),
-                key("ok", "mdi:checkbox-blank-circle", "OK"),
-                key("right", "mdi:arrow-right-bold", repeat=True),
-                key("back", "mdi:keyboard-return", "Zurück"),
-                key("down", "mdi:arrow-down-bold", repeat=True),
-                key("exit", "mdi:close", "Schließen"),
-            ],
-        },
-        {
-            "type": "grid",
-            "columns": 2,
-            "square": False,
-            "cards": [
-                key("audio_settings", "mdi:tune-vertical", "Audio"),
-                key("video_settings", "mdi:television", "Video"),
-                key("hdmi_settings", "mdi:video-input-hdmi", "HDMI"),
-                key("channel_levels", "mdi:speaker-multiple", "Kanalpegel"),
-            ],
-        },
-    ],
+    "cards": [{"type": "custom:pioneer-remote-card"}],
 }
 
 #: The README's example dashboard (keep both in step).
@@ -502,13 +449,113 @@ def remote_pad(page: Page) -> None:
     page.goto(f"{URL}/receiver-test/0")
     page.wait_for_timeout(3000)
     page.get_by_text("Fernbedienung").first.click()
-    page.wait_for_timeout(2000)
-    page.get_by_text("Menü", exact=True).click()
+    remote_keys(page, "35_remote_pad_mobile")
+
+
+def remote_keys(page: Page, name: str) -> None:
+    """On a remote card: home menu, two times down (shows item 3); then hold down."""
+    card = page.locator("pioneer-remote-card")
+    card.get_by_role("button", exact=True, name="Schließen").wait_for(timeout=15000)
+    card.get_by_role("button", exact=True, name="Schließen").click()
     page.wait_for_timeout(1000)
-    page.mouse.click(206, 330)  # down arrow (412x915 layout)
-    page.mouse.click(206, 330)
+    card.get_by_role("button", exact=True, name="Menü").click()
+    page.wait_for_timeout(1000)
+    card.get_by_role("button", exact=True, name="Runter").click()
+    card.get_by_role("button", exact=True, name="Runter").click()
+    card.get_by_text("3.Data Mgmt").wait_for(timeout=10000)
+    shot(page, name)
+    page.evaluate(
+        """async () => {
+            window.presses = 0;
+            const hass = document.querySelector("home-assistant").hass;
+            await hass.connection.subscribeEvents((event) => {
+                if (event.data.service === "send_command") window.presses++;
+            }, "call_service");
+        }"""
+    )
+    box = card.get_by_role("button", exact=True, name="Runter").bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.down()
+    page.wait_for_timeout(1500)  # held: repeats after 0.4 s
+    page.mouse.up()
+    page.wait_for_timeout(1500)
+    shown = card.evaluate("card => card.shadowRoot.getElementById('display').textContent")
+    print("held down for 1.5 s:", page.evaluate("window.presses"), "presses, shows", shown)
+    card.get_by_role("button", exact=True, name="Schließen").click()
+
+
+def sidebar_remote(page: Page) -> None:
+    """Show the remote in the sidebar (options), use it on a phone and on a desktop."""
+    page.evaluate(
+        """async () => {
+            const hass = document.querySelector("home-assistant").hass;
+            const [entry] = await hass.callWS({type: "config_entries/get", domain: "pioneer_avr"});
+            const flow = await hass.callApi("POST", "config/config_entries/options/flow",
+                {handler: entry.entry_id});
+            await hass.callApi("POST", `config/config_entries/options/flow/${flow.flow_id}`,
+                {next_step_id: "remote"});
+            await hass.callApi("POST", `config/config_entries/options/flow/${flow.flow_id}`,
+                {sidebar_remote: true});
+        }"""
+    )
+    page.set_viewport_size({"width": 1280, "height": 900})
+    page.goto(f"{URL}/pioneer-vsx-921")
+    page.wait_for_timeout(3000)
+    shot(page, "36_sidebar_remote")
+    page.set_viewport_size({"width": 412, "height": 915})
+    page.goto(f"{URL}/pioneer-vsx-921")
+    page.wait_for_timeout(3000)
+    remote_keys(page, "37_sidebar_remote_mobile")
+
+
+def remote_standby(page: Page) -> None:
+    """Show the sidebar remote in dark mode, in standby (keys disabled) and switched on."""
+    page.emulate_media(color_scheme="dark")
+    page.set_viewport_size({"width": 412, "height": 915})
+    page.evaluate(
+        """() => document.querySelector("home-assistant").hass.callService(
+            "media_player", "turn_off", {entity_id: "media_player.pioneer_vsx_921"})"""
+    )
+    page.goto(f"{URL}/pioneer-vsx-921")
+    page.wait_for_timeout(4000)
+    disabled = (
+        page.locator("pioneer-remote-card")
+        .get_by_role("button")
+        .evaluate_all("buttons => buttons.filter((b) => b.disabled).length")
+    )
+    print("keys disabled in standby:", disabled)
+    shot(page, "40_sidebar_remote_standby_dark")
+    page.locator("pioneer-remote-card").get_by_role("button", name="Ein/Aus").click()
+    page.wait_for_timeout(4000)
+    shot(page, "41_sidebar_remote_on_dark")
+    page.emulate_media(color_scheme="light")
+
+
+def remote_options(page: Page) -> None:
+    """Screenshot the options step of the remote (German UI)."""
+    page.set_viewport_size({"width": 1280, "height": 900})
+    page.goto(f"{URL}/config/integrations/integration/pioneer_avr")
     page.wait_for_timeout(2000)
-    shot(page, "35_remote_pad_mobile")
+    page.mouse.click(1159, 330)  # "Configure" cog of the entry (1280x900 layout)
+    page.get_by_text("Fernbedienung in der Seitenleiste").click()
+    page.wait_for_timeout(2000)
+    shot(page, "38_options_remote_de")
+    page.keyboard.press("Escape")
+
+
+def card_picker(page: Page) -> None:
+    """Search the card picker of a dashboard for the remote card (German UI)."""
+    page.set_viewport_size({"width": 1280, "height": 900})
+    page.goto(f"{URL}/receiver-test/0?edit=1")
+    page.wait_for_timeout(3000)
+    page.get_by_role("button", name=re.compile("Karte hinzufügen|Add card")).first.click()
+    page.wait_for_timeout(2000)
+    page.get_by_role("tab", name=re.compile("Nach Karte|By card")).click()
+    page.wait_for_timeout(1000)
+    page.get_by_placeholder(re.compile("Karten durchsuchen|Search cards")).fill("Pioneer")
+    page.wait_for_timeout(3000)
+    shot(page, "39_card_picker_de")
+    page.keyboard.press("Escape")
 
 
 def device_de(page: Page) -> None:
@@ -561,6 +608,10 @@ def main() -> None:
         "mobile": mobile,
         "device_de": device_de,
         "remote_pad": remote_pad,
+        "sidebar_remote": sidebar_remote,
+        "remote_options": remote_options,
+        "remote_standby": remote_standby,
+        "card_picker": card_picker,
     }
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()

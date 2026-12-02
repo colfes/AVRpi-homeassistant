@@ -25,6 +25,7 @@ from .const import (
     CONF_LISTENING_MODES,
     CONF_MAX_VOLUME_DB,
     CONF_MCACC_NAMES,
+    CONF_SIDEBAR_REMOTE,
     CONF_TUNER_PRESETS,
     CONF_VOLUME_STEP_DB,
     CONF_ZONE2,
@@ -65,6 +66,11 @@ def receiver_settings(options: Mapping[str, Any]) -> dict[str, Any]:
 def zone2_enabled(options: Mapping[str, Any]) -> bool:
     """Tell whether zone 2 is to be controlled (off unless chosen)."""
     return bool(options.get(CONF_ZONE2, False))
+
+
+def sidebar_remote(options: Mapping[str, Any]) -> bool:
+    """Tell whether the remote page is to be shown in the sidebar (off unless chosen)."""
+    return bool(options.get(CONF_SIDEBAR_REMOTE, False))
 
 
 def listening_modes(options: Mapping[str, Any]) -> list[int]:

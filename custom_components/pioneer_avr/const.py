@@ -37,6 +37,9 @@ CONF_ZONE2: Final = "zone2"
 CONF_ZONE2_MAX_VOLUME_DB: Final = "zone2_max_volume_db"
 """Option: volume ceiling of zone 2, which has a scale of its own."""
 
+CONF_SIDEBAR_REMOTE: Final = "sidebar_remote"
+"""Option: show the remote page in the sidebar (see ``panel.py``). Off by default."""
+
 #: Listening modes offered for selection: aiopioneer mode id -> the name shown
 #: in Home Assistant. A short list of modes that exist on practically every
 #: model of the VSX-921 generation; aiopioneer hides those not valid for the

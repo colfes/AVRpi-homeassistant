@@ -4,9 +4,9 @@ Control your Pioneer AV receiver from Home Assistant: switch it on and off, chan
 
 A **volume ceiling** protects your ears, speakers and neighbours: Home Assistant never sets the receiver louder than the limit you choose, not by a slider, a button or an automation.
 
-| On a phone | The remote page |
+| On a phone | The remote |
 |---|---|
-| ![Example dashboard on a phone](docs/screenshots/dashboard_mobile_de.png) | ![Remote page](docs/screenshots/remote_pad_de.png) |
+| ![Example dashboard on a phone](docs/screenshots/dashboard_mobile_de.png) | ![Remote in the sidebar](docs/screenshots/remote_mobile_de.png) |
 
 *(Screenshots from a German Home Assistant; the integration speaks English and German.)*
 
@@ -17,7 +17,7 @@ A **volume ceiling** protects your ears, speakers and neighbours: Home Assistant
 - **Sound settings**: listening mode, MCACC memory, dynamic range compression, dialog enhancement, sleep timer. New to these terms? See [the receiver's features explained](#the-receivers-features-explained).
 - **"Hearing modes"**: one tap switches several settings at once, e.g. *Movie night* or *Night mode* ([example](#hearing-modes-movie-night-and-night-mode)).
 - **Now playing**: station or track on internet radio, AirPlay, Spotify Connect, USB and Bluetooth, with play/pause and next. Radio presets with your own names.
-- **The receiver's menus from your phone**: arrow keys, OK, back, home menu and the audio, video, HDMI and speaker-level menus, on a page of their own that stays out of the way ([remote control](#remote-control-and-setup-menus)).
+- **A remote for the receiver's menus**: arrow keys, OK, back, home menu, the audio, video, HDMI and speaker-level menus, volume and the display text. As a page in the sidebar (one switch in the options) or as a card for any dashboard, no YAML needed ([remote control](#remote-control-and-setup-menus)).
 - **Zone 2** for speakers in a second room, only if you want it.
 - **Live updates**: changes made with the remote or on the receiver show up at once.
 
@@ -55,6 +55,7 @@ That's all. Everything else has a sensible default and can be changed later unde
 | Option | What it does |
 |---|---|
 | Volume ceiling, volume step and inputs | The ceiling; how much one press on *Volume up/down* changes (0.5–5 dB, default 1 dB); inputs to hide from the lists (e.g. inputs nothing is connected to). |
+| Remote control in the sidebar | Adds the [remote](#remote-control-and-setup-menus) to the sidebar, named like the receiver. Off by default. |
 | Listening modes to offer | Which listening modes appear in the lists. Default: a short list of the common ones. |
 | Names of the MCACC memories | Names such as "Movie" or "Night" for the memories you use. Memories without a name are not offered. |
 | Names of the radio presets | One per line, as stored on the receiver, e.g. `A1 = Radio 1`. Only these are offered; empty: all 63 by number. |
@@ -79,7 +80,7 @@ Changes apply immediately. Automations select MCACC memories and presets by thei
 A dashboard made for a phone has two pages:
 
 - **The main page**: a card with large **− / +** volume buttons, play/pause/next and the input; the receiver's display text; the MCACC memory; the sound settings; and buttons for *Movie night*, *Night mode* and *Remote*.
-- **The remote page**: arrow keys, OK, back, the receiver's menus. It is a *sub-page*: it doesn't appear in the dashboard's tab bar, only the *Remote* button opens it, and the arrow at the top leads back.
+- **The remote page**: the integration's [remote card](#remote-control-and-setup-menus). It is a *sub-page*: it doesn't appear in the dashboard's tab bar, only the *Remote* button opens it, and the arrow at the top leads back. (If you only want the remote, the page in the sidebar is simpler.)
 
 To use it: create the scripts from [the next section](#hearing-modes-movie-night-and-night-mode), then *Settings → Dashboards → Add dashboard*, open it, *⋮ → Edit dashboard → ⋮ → Raw configuration editor*, and paste the YAML below. In the *Remote* button, replace `dashboard-receiver` with your dashboard's address (shown in the browser's address bar, e.g. `/dashboard-receiver/0`).
 
@@ -127,161 +128,7 @@ views:
   path: remote
   subview: true
   cards:
-  - {type: tile, entity: sensor.pioneer_vsx_921_display, name: Display}
-  - type: grid
-    columns: 3
-    square: false
-    cards:
-    - type: button
-      icon: mdi:home
-      icon_height: 48px
-      tap_action:
-        action: perform-action
-        perform_action: remote.send_command
-        target: {entity_id: remote.pioneer_vsx_921_remote}
-        data: {command: home_menu}
-      show_name: true
-      name: Menu
-    - type: button
-      icon: mdi:arrow-up-bold
-      icon_height: 48px
-      tap_action:
-        action: perform-action
-        perform_action: remote.send_command
-        target: {entity_id: remote.pioneer_vsx_921_remote}
-        data: {command: up}
-      show_name: false
-      hold_action:
-        action: perform-action
-        perform_action: remote.send_command
-        target: {entity_id: remote.pioneer_vsx_921_remote}
-        data: {command: up, num_repeats: 5}
-    - type: button
-      icon: mdi:information-outline
-      icon_height: 48px
-      tap_action:
-        action: perform-action
-        perform_action: remote.send_command
-        target: {entity_id: remote.pioneer_vsx_921_remote}
-        data: {command: status}
-      show_name: true
-      name: Status
-    - type: button
-      icon: mdi:arrow-left-bold
-      icon_height: 48px
-      tap_action:
-        action: perform-action
-        perform_action: remote.send_command
-        target: {entity_id: remote.pioneer_vsx_921_remote}
-        data: {command: left}
-      show_name: false
-      hold_action:
-        action: perform-action
-        perform_action: remote.send_command
-        target: {entity_id: remote.pioneer_vsx_921_remote}
-        data: {command: left, num_repeats: 5}
-    - type: button
-      icon: mdi:checkbox-blank-circle
-      icon_height: 48px
-      tap_action:
-        action: perform-action
-        perform_action: remote.send_command
-        target: {entity_id: remote.pioneer_vsx_921_remote}
-        data: {command: ok}
-      show_name: true
-      name: OK
-    - type: button
-      icon: mdi:arrow-right-bold
-      icon_height: 48px
-      tap_action:
-        action: perform-action
-        perform_action: remote.send_command
-        target: {entity_id: remote.pioneer_vsx_921_remote}
-        data: {command: right}
-      show_name: false
-      hold_action:
-        action: perform-action
-        perform_action: remote.send_command
-        target: {entity_id: remote.pioneer_vsx_921_remote}
-        data: {command: right, num_repeats: 5}
-    - type: button
-      icon: mdi:keyboard-return
-      icon_height: 48px
-      tap_action:
-        action: perform-action
-        perform_action: remote.send_command
-        target: {entity_id: remote.pioneer_vsx_921_remote}
-        data: {command: back}
-      show_name: true
-      name: Back
-    - type: button
-      icon: mdi:arrow-down-bold
-      icon_height: 48px
-      tap_action:
-        action: perform-action
-        perform_action: remote.send_command
-        target: {entity_id: remote.pioneer_vsx_921_remote}
-        data: {command: down}
-      show_name: false
-      hold_action:
-        action: perform-action
-        perform_action: remote.send_command
-        target: {entity_id: remote.pioneer_vsx_921_remote}
-        data: {command: down, num_repeats: 5}
-    - type: button
-      icon: mdi:close
-      icon_height: 48px
-      tap_action:
-        action: perform-action
-        perform_action: remote.send_command
-        target: {entity_id: remote.pioneer_vsx_921_remote}
-        data: {command: exit}
-      show_name: true
-      name: Exit
-  - type: grid
-    columns: 2
-    square: false
-    cards:
-    - type: button
-      icon: mdi:tune-vertical
-      icon_height: 48px
-      tap_action:
-        action: perform-action
-        perform_action: remote.send_command
-        target: {entity_id: remote.pioneer_vsx_921_remote}
-        data: {command: audio_settings}
-      show_name: true
-      name: Audio
-    - type: button
-      icon: mdi:television
-      icon_height: 48px
-      tap_action:
-        action: perform-action
-        perform_action: remote.send_command
-        target: {entity_id: remote.pioneer_vsx_921_remote}
-        data: {command: video_settings}
-      show_name: true
-      name: Video
-    - type: button
-      icon: mdi:video-input-hdmi
-      icon_height: 48px
-      tap_action:
-        action: perform-action
-        perform_action: remote.send_command
-        target: {entity_id: remote.pioneer_vsx_921_remote}
-        data: {command: hdmi_settings}
-      show_name: true
-      name: HDMI
-    - type: button
-      icon: mdi:speaker-multiple
-      icon_height: 48px
-      tap_action:
-        action: perform-action
-        perform_action: remote.send_command
-        target: {entity_id: remote.pioneer_vsx_921_remote}
-        data: {command: channel_levels}
-      show_name: true
-      name: Speaker levels
+  - {type: 'custom:pioneer-remote-card'}
 ```
 
 </details>
@@ -346,7 +193,19 @@ night_mode:
 
 ### Remote control and setup menus
 
-The receiver shows its menus on the TV (and many of them on its front display). The **Remote** entity sends the same keys as the receiver's own remote, so you can use these menus from your phone, like in the AVRpi app:
+The receiver shows its menus on the TV (and many of them on its front display). The integration has a remote with the same keys as the receiver's own remote, so you can use these menus from your phone, like in the AVRpi app. There are three ways to use it:
+
+- **In the sidebar** (the simplest): *Settings → Devices & services → Pioneer AVR (AVRpi) → ⚙ Configure → Remote control in the sidebar*. An entry named like the receiver appears in the sidebar, also in the Home Assistant phone app (☰ menu). Each user can hide or move it in their profile.
+- **As a card on a dashboard**: *Edit dashboard → Add card → By card*, search for **Pioneer** and pick *Pioneer remote*. It finds the receiver by itself; in YAML it is just `type: custom:pioneer-remote-card` (with several receivers, add `entity:` with one of the receiver's entities, e.g. its media player).
+- **In automations and scripts**: with `remote.send_command` (see below).
+
+The remote shows the receiver's display text, the input and the volume, so you can follow simple menus even with the TV off. Hold an arrow or a volume key to repeat it, like on a real remote. Volume goes through the media player, so the [volume ceiling](#the-volume-ceiling) applies. In standby, all keys except power are greyed out.
+
+| In the sidebar (computer) | The card in the card picker |
+|---|---|
+| ![Remote in the sidebar](docs/screenshots/remote_sidebar_de.png) | ![Card picker](docs/screenshots/card_picker_de.png) |
+
+The keys:
 
 | Key | What it does |
 |---|---|
@@ -359,7 +218,7 @@ The receiver shows its menus on the TV (and many of them on its front display). 
 | `channel_levels` | Adjust the level of single speakers for the moment, e.g. the centre speaker for clearer dialogue. |
 | `exit` | Leave the menus. |
 
-The example dashboard has a page with all of them ([above](#an-example-dashboard)); hold an arrow to move five steps. Its first card shows the receiver's display, so you can follow simple menus even with the TV off. In automations and scripts:
+In automations and scripts:
 
 ```yaml
 action: remote.send_command
